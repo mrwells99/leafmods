@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Download {{ mod.title }} - KushMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<header>
+    <div class="container header-container">
+        <div class="logo">
+            <a href="{{ url_for('home') }}">
+                <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+            </a>
+        </div>
+        <nav>
+            <ul>
+                <li><a href="{{ url_for('upload') }}">Upload</a></li>
+                {% if current_user.is_authenticated %}
+                <li><a href="{{ url_for('account') }}">Account</a></li>
+                {% else %}
+                <li><a href="{{ url_for('login') }}">Login</a></li>
+                {% endif %}
+                {% if current_user.is_admin %}
+                    <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+</header>
+<body class="download-body">
+  <div class="download-box">
+    <h1 class="download-title">{{ mod.title }}</h1>
+    <p class="countdown-text">Download starts in <span id="timer">5</span> seconds...</p>
+
+    <a id="manualLink" href="{{ url_for('download_mod', mod_id=mod.id) }}" class="glow-btn">Click here if it doesn't start</a>
+  </div>
+
+  <script>
+    let timeLeft = 5;
+    const timerSpan = document.getElementById("timer");
+    const downloadUrl = document.getElementById("manualLink").href;
+
+    const countdown = setInterval(() => {
+      timeLeft--;
+      timerSpan.textContent = timeLeft;
+
+      if (timeLeft <= 0) {
+        clearInterval(countdown);
+        window.location.href = downloadUrl;
+      }
+    }, 1000);
+  </script>
+</body>
+</html>

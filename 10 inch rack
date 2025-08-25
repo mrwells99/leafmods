@@ -1,0 +1,110 @@
+🖥️ ThinkCentre (Main App Server)
+
+This is your brains and brawn.
+
+Services to run:
+
+    Plex Media Server
+
+        Fast CPU, handles direct play and maybe some light transcoding.
+
+        2.5G networking = great access speeds from NAS.
+
+    Web Scraper Tools / ArchiveBox / Browserless
+
+        Good CPU/thread count for scraping.
+
+        Connect it to VPN/Tor if scraping anonymously.
+
+    Document Server
+
+        e.g., Paperless-ngx, Meilisearch-backed search index.
+
+        If you're going "internal Wikipedia," host it here.
+
+    Docker stack manager
+
+        Run Watchtower, Portainer, maybe even Code Server for dev stuff.
+
+    Optional: Minecraft server or game server
+
+        It’s got the muscle.
+
+💾 Mini-ITX NAS
+
+This is your cold storage, your vault.
+
+Services / Function:
+
+    TrueNAS / Debian + ZFS + Samba/NFS
+
+        Use ZFS for integrity, snapshots, scrubbing, RAID-Z1/2
+
+        Store:
+
+            Movies for Plex
+
+            Archived web data
+
+            ISO files, game backups, Linux ISOs
+
+            Server backups
+
+    Optional: Backup target from ThinkCentre
+
+        Push backups from apps/containers to here via rsync/restic/borg.
+
+    Docker services (optional, light stuff)
+
+        Like duplicati, syncthing, or netdata if you’re not maxing it out.
+
+🍓 RPi Cluster (Toolbox)
+
+Your Swiss army knife machines — lightweight, isolated, perfect for experimentation.
+
+Ideas per Pi:
+
+    Pi-hole / AdGuard Home
+
+        Block ads and telemetry for your whole network.
+
+    Uptime Kuma / Node Exporter
+
+        Monitor your stack, track downtime, get alerts.
+
+    Node-RED / Home Assistant / Zigbee2MQTT
+
+        Smart home integrations if you ever go down that path.
+
+    Git server / Gitea / Self-hosted docs
+
+        Keep private code or markdown wiki.
+
+    One as a backup scraper
+
+        Lightweight scrapes, maybe RSS-fed or scheduled.
+
+🕸️ Network Layout
+
+All wired into a:
+
+    5–8 port 2.5G switch
+
+        Each major box (Plex, NAS) gets a 2.5G link.
+
+        Pis can stay at gigabit — fine for them.
+
+Use static IPs or Pi-hole DHCP to manage hostnames easily.
+💡 Bonus Ideas
+
+    Use Tailscale on everything
+
+        Remote access to your homelab from anywhere, zero config VPN.
+
+    Add UPS to the rack
+
+        Graceful shutdowns for NAS/Plex in power outage.
+
+    Internal dashboard
+
+        Set up Dashy or Heimdall to view everything in one place.

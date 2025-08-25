@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Upload Mod - LeafMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+</head>
+<body class="upload-body">
+<header>
+    <div class="container header-container">
+        <div class="logo">
+            <a href="{{ url_for('home') }}">
+                <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+            </a>
+        </div>
+        <nav>
+            <ul>
+                <li><a href="{{ url_for('upload') }}">Upload</a></li>
+                {% if current_user.is_authenticated %}
+                <li><a href="{{ url_for('account') }}">Account</a></li>
+                {% else %}
+                <li><a href="{{ url_for('login') }}">Login</a></li>
+                {% endif %}
+                {% if current_user.is_admin %}
+                    <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+</header>
+  <div class="upload-header">
+    <h2>Upload Your Mod</h2>
+    <p>Fill in the details and drop your mod file below.</p>
+  </div>
+  <div class="upload-container">
+
+    <form id="uploadForm"
+          method="POST"
+          action="{{ url_for('upload') }}"
+          enctype="multipart/form-data"
+          novalidate>
+      <label for="mod_name">Mod Name:</label>
+      <input type="text" id="mod_name" name="mod_name" required>
+
+      <label for="game">Select Game:</label>
+      <select id="game" name="game_id" required>
+        <option value="" disabled selected>Select a game</option>
+        {% for game in games %}
+          <option value="{{ game.id }}">{{ game.name }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="version">Version:</label>
+      <input type="text" id="version" name="version">
+
+      <label for="description">Description:</label>
+      <textarea id="description" name="description" rows="4" required></textarea>
+
+      <label for="tags">Tags (comma-separated):</label>
+      <input type="text" id="tags" name="tags">
+
+      <label for="dependencies">Dependencies:</label>
+      <textarea id="dependencies" name="dependencies" rows="2" placeholder="e.g. SKSE, Mod Loader X..."></textarea>
+
+      <label for="thumbnail">Thumbnail:</label>
+      <input type="file" id="thumbnail" name="thumbnail" accept="image/*">
+
+      <label for="gallery">Gallery Images:</label>
+      <input type="file" id="gallery" name="gallery_images[]" multiple accept="image/*">
+
+      <label for="mod_file">Mod File (.zip):</label>
+      <div class="drop-zone" id="dropZone">
+        <p>Drag & Drop your .zip here or <span>click to browse</span></p>
+        <input type="file" id="fileInput" name="mod_file" accept=".zip" required>
+      </div>
+
+      <div class="progress-container">
+        <progress id="uploadProgress" value="0" max="100"></progress>
+        <span id="progressText">0%</span>
+      </div>
+
+      <div id="uploadMessage" class="upload-message" style="display: none;"></div>
+
+      <button type="submit" class="upload-btn">Upload Mod</button>
+    </form>
+  </div>
+  
+  <script>
+  document.addEventListener("DOMContentLoaded", function() {
+    const form = document.getElementById("uploadForm");
+    const progress = document.getElementById("uploadProgress");
+    const progressText = document.getElementById("progressText");
+    const uploadMessage = document.getElementById("uploadMessage");
+
+    if (!form) {
+      console.error("[upload] form not found");
+      return;
+    }
+
+    console.log("[upload] handler bound");
+
+    form.addEventListener("submit", function(event) {
+      event.preventDefault();
+      console.log("[upload] submit intercepted");
+
+      // Reset previous messages
+      if (uploadMessage) {
+        uploadMessage.textContent = "";
+        uploadMessage.style.display = "none";
+      }
+
+      // Reset progress
+      progress.value = 0;
+      progressText.textContent = "0%";
+
+      const fd = new FormData();
+      fd.append("mod_name", document.getElementById("mod_name").value);
+      fd.append("game_id", document.getElementById("game").value);
+      fd.append("version", document.getElementById("version").value);
+      fd.append("description", document.getElementById("description").value);
+      fd.append("tags", document.getElementById("tags").value);
+      fd.append("dependencies", document.getElementById("dependencies").value);
+
+      const modFile = document.getElementById("fileInput").files[0];
+      if (modFile) fd.append("mod_file", modFile);
+
+      const thumbnailFile = document.getElementById("thumbnail").files[0];
+      if (thumbnailFile) fd.append("thumbnail", thumbnailFile);
+
+      const galleryFiles = document.getElementById("gallery").files;
+      for (let i = 0; i < galleryFiles.length; i++) {
+        fd.append("gallery_images", galleryFiles[i]);
+      }
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "{{ url_for('upload') }}", true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      if (meta && meta.content) {
+        xhr.setRequestHeader("X-CSRFToken", meta.content);
+        xhr.setRequestHeader("X-CSRF-Token", meta.content);
+      }
+
+      xhr.upload.addEventListener("progress", function(e) {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          progress.value = pct;
+          progressText.textContent = pct + "%";
+        }
+      });
+
+      xhr.upload.addEventListener("load", function() {
+        console.log("[upload] upload finished; server processing...");
+        progressText.textContent = "Processing (scan/compress)…";
+      });
+
+      xhr.onload = function() {
+        const ct = (xhr.getResponseHeader("content-type") || "").toLowerCase();
+        
+        if (ct.includes("application/json")) {
+          let res = {};
+          try {
+            res = JSON.parse(xhr.responseText);
+          } catch (e) {
+            console.warn("[upload] invalid JSON response:", xhr.responseText);
+            showError("Server error: Invalid response format");
+            return;
+          }
+
+          if (xhr.status === 200 || xhr.status === 201) {
+            // Success
+            progress.value = 100;
+            progressText.textContent = "✅ Uploaded successfully!";
+            showSuccess("Upload successful! Redirecting...");
+            
+            setTimeout(function() {
+              if (res.redirect_url) {
+                window.location.assign(res.redirect_url);
+              } else if (res.mod_id) {
+                window.location.assign("/mod/" + res.mod_id);
+              } else {
+                window.location.assign("/");
+              }
+            }, 1500);
+          } else {
+            // Error
+            const errorMsg = res.error || "Unknown error occurred";
+            showError(errorMsg);
+            progress.value = 0;
+            progressText.textContent = "Upload failed";
+          }
+        } else {
+          // HTML response (probably validation error)
+          console.warn("[upload] got HTML response, showing page");
+          document.open();
+          document.write(xhr.responseText);
+          document.close();
+        }
+      };
+
+      xhr.onerror = function() {
+        showError("Network error during upload.");
+        progress.value = 0;
+        progressText.textContent = "Network error";
+      };
+
+      console.log("[upload] sending form data");
+      xhr.send(fd);
+    });
+
+    function showError(message) {
+      if (uploadMessage) {
+        uploadMessage.textContent = "❌ " + message;
+        uploadMessage.style.display = "block";
+        uploadMessage.style.color = "#ff4444";
+        uploadMessage.style.backgroundColor = "#2a0000";
+        uploadMessage.style.padding = "10px";
+        uploadMessage.style.borderRadius = "5px";
+        uploadMessage.style.border = "1px solid #ff4444";
+        uploadMessage.style.marginTop = "10px";
+      }
+    }
+
+    function showSuccess(message) {
+      if (uploadMessage) {
+        uploadMessage.textContent = "✅ " + message;
+        uploadMessage.style.display = "block";
+        uploadMessage.style.color = "#00ff00";
+        uploadMessage.style.backgroundColor = "#002a00";
+        uploadMessage.style.padding = "10px";
+        uploadMessage.style.borderRadius = "5px";
+        uploadMessage.style.border = "1px solid #00ff00";
+        uploadMessage.style.marginTop = "10px";
+      }
+    }
+  });
+  </script>
+</body>
+</html>

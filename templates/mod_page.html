@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{{ mod.title }} - LeafMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+</head>
+<body>
+  <header>
+    <div class="container header-container">
+      <div class="logo">
+        <a href="{{ url_for('home') }}">
+          <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}">
+        </a>
+      </div>
+      <nav>
+          <ul>
+              <li><a href="{{ url_for('upload') }}">Upload</a></li>
+              {% if current_user.is_authenticated %}
+              <li><a href="{{ url_for('account') }}">Account</a></li>
+              {% else %}
+              <li><a href="{{ url_for('login') }}">Login</a></li>
+              {% endif %}
+              {% if current_user.is_admin %}
+                  <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+              {% endif %}
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="mod-wrapper">
+    <div class="viewer">
+      {% if mod.gallery and mod.gallery|length > 0 %}
+        <!-- If gallery images exist, use them -->
+        <img id="mainImage" src="{{ mod.gallery[0] }}" alt="Mod Image">
+        {% if mod.gallery|length > 1 %}
+        <div class="gallery">
+          {% for img_path in mod.gallery[1:] %}
+            <img src="{{ img_path }}" onclick="document.getElementById('mainImage').src=this.src">
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% elif mod.thumbnail_url %}
+        <!-- If no gallery but thumbnail exists, use thumbnail -->
+        <img id="mainImage" src="{{ mod.thumbnail_url }}" alt="Mod Thumbnail">
+      {% else %}
+        <!-- Fallback to default image -->
+        <img id="mainImage" src="{{ url_for('static', filename='img/default-preview.png') }}" alt="No Image Available">
+      {% endif %}
+    </div>
+    <div class="mod-info">
+      <h1>{{ mod.title }}</h1>
+      <p><strong>Author:</strong>
+        <a href="{{ url_for('user_profile', username=mod.uploader_username) }}" class="comment-user-link">
+          {{ mod.uploader_username }}
+        </a>
+      </p>
+      <p><strong>Game:</strong> {{ game.name }}</p>
+      <p><strong>Downloads:</strong> {{ mod.downloads }}</p>
+      <div class="like-row">
+        <span>Likes: {{ mod.upvotes or 0 }}</span>
+        <form method="POST" action="{{ url_for('toggle_mod_like', mod_id=mod.id) }}" class="like-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if user_liked_mod %}
+            <button type="submit" class="like-inline-btn liked" title="You liked this mod">👍</button>
+          {% else %}
+            <button type="submit" class="like-inline-btn" title="Like this mod">👍</button>
+          {% endif %}
+        </form>
+      </div>
+      {% if mod.version %}
+        <p><strong>Version:</strong> {{ mod.version }}</p>
+      {% endif %}
+      <div class="support-links">
+        {% if mod.uploader_kofi_link %}
+          <a href="{{ mod.uploader_kofi_link }}" target="_blank" rel="noopener">
+            <img src="{{ url_for('static', filename='img/kofi.png') }}" alt="Ko-fi" class="support-icon">
+          </a>
+        {% endif %}
+        {% if mod.uploader_patreon_link %}
+          <a href="{{ mod.uploader_patreon_link }}" target="_blank" rel="noopener">
+            <img src="{{ url_for('static', filename='img/patreon.png') }}" alt="Patreon" class="support-icon">
+          </a>
+        {% endif %}
+        {% if mod.uploader_paypal_link %}
+          <a href="{{ mod.uploader_paypal_link }}" target="_blank" rel="noopener">
+            <img src="{{ url_for('static', filename='img/paypal.png') }}" alt="PayPal" class="support-icon">
+          </a>
+        {% endif %}
+      </div>
+      <p><strong>Description:</strong> {{ mod.description }}</p>
+      <a href="{{ url_for('download_page', game_id=game['id'], mod_id=mod['id']) }}">
+        <button class="download-btn">Download</button>
+      </a>
+    </div>
+  </div>
+<div class="comment-section">
+  <h2><span class="emoji">💬</span> Comments</h2>
+  <div class="comments-list">
+    {% for c in comments %}
+      <div class="comment">
+        <div class="comment-header">
+          <strong>
+            <a href="{{ url_for('user_profile', username=c.username) }}" class="comment-user-link">
+              {{ c.username }}
+            </a>
+          </strong>
+          <span class="timestamp">{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+        </div>
+        <div class="comment-body">{{ c.comment }}</div>
+        <form method="POST" action="{{ url_for('toggle_comment_like', comment_id=c.id) }}" class="like-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if c.id in liked_comments %}
+            <button type="submit" class="like-btn liked" title="You liked this">👍 {{ c.likes }}</button>
+          {% else %}
+            <button type="submit" class="like-btn" title="Like this comment">👍 {{ c.likes }}</button>
+          {% endif %}
+        </form>
+      </div>
+    {% else %}
+      <p class="no-comments">No comments yet. Be the first!</p>
+    {% endfor %}
+  </div>
+
+  {% if current_user.is_authenticated %}
+  <form method="POST" action="{{ url_for('post_comment', mod_id=mod.id) }}" class="comment-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <textarea name="comment" rows="4" placeholder="Write something cool..." required></textarea>
+    <button type="submit" class="comment-btn">Post Comment</button>
+  </form>
+  {% else %}
+  <p class="login-prompt"><a href="{{ url_for('login', next=request.path) }}">Log in</a> to post a comment.</p>
+  {% endif %}
+</div>
+<footer>
+  <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
+</footer>
+</body>
+</html>

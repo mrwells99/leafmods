@@ -1,0 +1,1642 @@
+from flask import (
+    Flask, render_template, render_template_string, request, redirect, url_for,
+    session, flash, jsonify, abort, send_from_directory, Blueprint
+)
+from flask_login import (
+    LoginManager, UserMixin, login_user, login_required,
+    logout_user, current_user
+)
+from flask_bcrypt import Bcrypt
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from werkzeug.utils import secure_filename
+from dotenv import load_dotenv
+
+from b2sdk.v2 import InMemoryAccountInfo, B2Api
+from PIL import Image, ImageOps
+
+import mysql.connector
+import requests
+import os
+import time
+import re
+import zipfile
+import tempfile
+import subprocess
+import bleach
+import logging
+import hashlib
+import unicodedata
+import traceback
+import secrets
+import ssl
+import smtplib
+import datetime as dt
+from email.message import EmailMessage
+from pathlib import Path
+from flask_wtf.csrf import CSRFProtect
+from jinja2 import TemplateNotFound
+from flask_wtf.csrf import CSRFError
+# ---------------------------
+# Env & App Setup
+# ---------------------------
+load_dotenv("/etc/leafmods.env")
+os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # dev only
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# REPLACE it with this:
+app = Flask(
+    __name__,
+    template_folder=os.path.join(BASE_DIR, "templates"),
+    static_folder=os.path.join(BASE_DIR, "static"),
+)
+app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
+app.config["SESSION_COOKIE_SECURE"] = True  # via your env toggle
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_DOMAIN"] = ".leafmods.com"
+app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
+app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
+app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
+RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
+app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
+
+# trust proxy headers (nginx -> gunicorn)
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1, x_prefix=1)
+
+# cookie + url generation defaults
+app.config.update(
+    PREFERRED_URL_SCHEME = "https",
+    SESSION_COOKIE_SECURE = True,       # you’re on HTTPS
+    SESSION_COOKIE_SAMESITE = "Lax",
+    SESSION_COOKIE_DOMAIN = ".leafmods.com",   # <-- key: valid on apex + subdomains
+    REMEMBER_COOKIE_DOMAIN = ".leafmods.com",
+    WTF_CSRF_ENABLED = True,
+    WTF_CSRF_FIELD_NAME = "csrf_token",
+    WTF_CSRF_METHODS = ["POST","PUT","PATCH","DELETE"],
+)
+
+# ---------------------------
+# Create Blueprint BEFORE adding routes to it
+# ---------------------------
+verify_bp = Blueprint("verify_bp", __name__)
+
+# Rate limiting
+limiter = Limiter(key_func=get_remote_address, storage_uri="redis://localhost:6379")
+limiter.init_app(app)
+# CSRF config
+app.config["WTF_CSRF_ENABLED"] = True
+app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
+app.config["WTF_CSRF_METHODS"] = ["POST", "PUT", "PATCH", "DELETE"]
+csrf = CSRFProtect(app)
+
+
+# Cache-busting stamp
+app.config["BUILD_VERSION"] = str(int(time.time()))
+
+# Database env
+DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
+DB_USER = os.getenv("DB_USER")
+DB_PASS = os.getenv("DB_PASS")
+DB_NAME = os.getenv("DB_NAME")
+
+from flask_wtf.csrf import CSRFError
+
+@app.errorhandler(CSRFError)
+def handle_csrf_error(e):
+    if getattr(request, "_disable_csrf", False):
+        # bypass CSRF only on login/register
+        return None
+    app.logger.warning(f"❌ CSRF failed: {e.description}")
+    flash("Security check failed (CSRF). Refresh and try again.", "danger")
+    return redirect(request.referrer or url_for("home"))
+
+def get_db_connection():
+    return mysql.connector.connect(
+        host=DB_HOST, user=DB_USER, password=DB_PASS, database=DB_NAME
+    )
+
+@app.before_request
+def _log_posts():
+    if request.method != "GET":
+        app.logger.info(f"➡️ {request.method} {request.path} auth={getattr(current_user,'is_authenticated',False)}")
+
+from flask_wtf.csrf import validate_csrf
+
+@app.route("/mod/<int:mod_id>/comment", methods=["POST"])
+@login_required
+def post_comment(mod_id):
+    try:
+        validate_csrf(request.form.get("csrf_token"))
+    except Exception as e:
+        app.logger.error(f"🔎 CSRF debug (comment): {e}")
+        flash("Your session/token is invalid or expired. Refresh and try again.", "danger")
+        return redirect(url_for("mod_page", mod_id=mod_id))
+    # ... original insert/commit ...
+
+@app.before_request
+def skip_csrf_for_public_routes():
+    if request.endpoint in ("login", "register"):
+        # tell Flask-WTF to skip CSRF for this request
+        setattr(request, "_disable_csrf", True)
+
+# Backblaze B2 env
+info = InMemoryAccountInfo()
+b2_api = B2Api(info)
+B2_APPLICATION_KEY_ID = os.getenv("B2_KEY_ID")
+B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY")
+B2_BUCKET_NAME = os.getenv("B2_BUCKET_NAME", "leafmods-mods")
+B2_PUBLIC_URL = os.getenv(
+    "B2_PUBLIC_URL", f"https://cdn.leafmods.com/file/{B2_BUCKET_NAME}"
+)
+
+# SMTP / Site
+SMTP_HOST = os.getenv("SMTP_HOST")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER")
+SMTP_PASS = os.getenv("SMTP_PASS")
+BASE_URL = os.getenv("BASE_URL", "http://localhost:5000")
+SITE_NAME = os.getenv("SITE_NAME", "LeafMods")
+
+# ---------------------------
+# Auth & OAuth
+# ---------------------------
+bcrypt = Bcrypt(app)
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = "login"
+
+from flask_dance.contrib.google import make_google_blueprint, google
+from flask_dance.contrib.github import make_github_blueprint, github
+
+google_bp = make_google_blueprint(
+    client_id=os.getenv("GOOGLE_CLIENT_ID"),
+    client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
+    redirect_to="google_login",
+)
+app.register_blueprint(google_bp, url_prefix="/login")
+
+github_bp = make_github_blueprint(
+    client_id=os.getenv("GITHUB_CLIENT_ID"),
+    client_secret=os.getenv("GITHUB_CLIENT_SECRET"),
+    redirect_to="github_login",
+)
+app.register_blueprint(github_bp, url_prefix="/login")
+
+class User(UserMixin):
+    def __init__(self, id, username, email, is_admin=False):
+        self.id = id
+        self.username = username
+        self.email = email
+        self.is_admin = is_admin
+
+# -------- Verify (new flow) --------
+@verify_bp.route("/verify-sent")
+def verify_sent():
+    email = request.args.get("email")
+    masked = mask_email(email) if email else None
+    try:
+        return render_template("verify_sent.html", email=email, masked=masked)
+    except TemplateNotFound:
+        # minimal fallback so you don't 500 if template isn't there yet
+        return render_template_string(
+            """
+            <main style="font-family: system-ui; max-width: 640px; margin: 3rem auto;">
+              <h2>Check your email</h2>
+              {% if email %}
+                <p>We sent a verification link to <b>{{ masked }}</b>.</p>
+              {% else %}
+                <p>We sent you a verification link.</p>
+              {% endif %}
+              <form method="post" action="{{ url_for('resend_pending') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="email" name="email" placeholder="you@example.com" required style="padding:8px;width:70%">
+                <button style="padding:8px 14px;">Resend email</button>
+              </form>
+            </main>
+            """,
+            email=email,
+            masked=masked,
+        )
+
+@login_manager.user_loader
+def load_user(user_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        "SELECT id, username, email, is_admin FROM users WHERE id = %s", (user_id,)
+    )
+    row = cursor.fetchone()
+    conn.close()
+    if row:
+        return User(row["id"], row["username"], row["email"], row["is_admin"])
+    return None
+
+# ---------------------------
+# Utilities
+# ---------------------------
+SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com"]
+def is_valid_support_link(url): return any(d in url for d in SUPPORTED_DOMAINS)
+
+@app.errorhandler(413)
+def too_large(e): return "File is too large", 413
+
+_slug_re = re.compile(r"[^a-z0-9]+")
+def slugify(text: str) -> str:
+    if not text:
+        return "mod"
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    text = _slug_re.sub("-", text.lower()).strip("-")
+    text = re.sub(r"-{2,}", "-", text)
+    return text or "mod"
+
+app.jinja_env.filters["slugify"] = slugify
+
+def is_strong_password(pw):
+    return (
+        len(pw) >= 8
+        and re.search(r"[A-Z]", pw)
+        and re.search(r"\d", pw)
+        and re.search(r"[^\w\s]", pw)
+    )
+
+def verify_recaptcha(token):
+    if not token:
+        current_app.logger.warning("⚠️ No reCAPTCHA token submitted")
+        return False
+    try:
+        r = requests.post(
+            "https://www.google.com/recaptcha/api/siteverify",
+            data={"secret": RECAPTCHA_SECRET_KEY, "response": token},
+            timeout=10,
+        )
+        result = r.json()
+        current_app.logger.info(f"🔎 reCAPTCHA verify response: {result}")
+        return result.get("success", False)
+    except Exception as e:
+        current_app.logger.error(f"❌ reCAPTCHA error: {e}")
+        return False
+
+def mask_email(email):
+    try:
+        name, domain = email.split("@", 1)
+        if len(name) <= 2:
+            name_mask = name[:1] + "*"
+        else:
+            name_mask = name[0] + "*" * (len(name) - 2) + name[-1]
+        return f"{name_mask}@{domain}"
+    except Exception:
+        return email
+
+def ensure_unique_username(base):
+    base = re.sub(r"[^a-zA-Z0-9_]", "_", base)[:24] or "user"
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    candidate = base
+    i = 0
+    while True:
+        cursor.execute("SELECT 1 FROM users WHERE username=%s", (candidate,))
+        if not cursor.fetchone():
+            conn.close()
+            return candidate
+        i += 1
+        candidate = f"{base}_{i}"
+
+# ---------------------------
+# Email helpers
+# ---------------------------
+# add near the top with other imports
+from flask import current_app
+import logging, smtplib, ssl
+
+# add to imports
+from flask import current_app
+import logging, smtplib, ssl
+
+def send_email_mailjet_api(to_addr: str, subject: str, html_body: str, text_body: str = None,
+                          reply_to: str = "no.reply@leafmods.com") -> bool:
+    """Send email via Mailjet HTTP API - no SMTP ports needed"""
+    
+    api_key = os.getenv("MAILJET_API_KEY")
+    secret_key = os.getenv("MAILJET_SECRET_KEY")
+    
+    if not api_key or not secret_key:
+        current_app.logger.error("❌ Mailjet API keys not set!")
+        return False
+    
+    try:
+        current_app.logger.info(f"🔄 Sending email via Mailjet API to {to_addr}")
+        
+        payload = {
+            "Messages": [
+                {
+                    "From": {
+                        "Email": reply_to,
+                        "Name": SITE_NAME
+                    },
+                    "To": [
+                        {
+                            "Email": to_addr,
+                            "Name": to_addr.split('@')[0]
+                        }
+                    ],
+                    "Subject": subject,
+                    "TextPart": text_body or "Please view this message in an HTML-capable client.",
+                    "HTMLPart": html_body,
+                    "ReplyTo": {
+                        "Email": reply_to,
+                        "Name": SITE_NAME
+                    }
+                }
+            ]
+        }
+        
+        response = requests.post(
+            "https://api.mailjet.com/v3.1/send",
+            json=payload,
+            auth=(api_key, secret_key),
+            timeout=30
+        )
+        
+        if response.status_code == 200:
+            current_app.logger.info("✅ Email sent successfully via Mailjet API!")
+            return True
+        else:
+            current_app.logger.error(f"❌ Mailjet API error: {response.status_code} - {response.text}")
+            return False
+            
+    except Exception as e:
+        current_app.logger.error(f"❌ Error sending email via Mailjet: {e}")
+        return False
+
+send_email = send_email_mailjet_api
+
+def make_verification_token():
+    raw = secrets.token_urlsafe(32)                         # send to user
+    hashed = hashlib.sha256(raw.encode()).hexdigest()       # store in DB
+    return raw, hashed
+
+def verification_link_pending(pending_id: int, raw_token: str):
+    return f"{BASE_URL}/verify-pending?pid={pending_id}&token={raw_token}"
+
+def send_verification_email_pending(pending_row) -> bool:
+    raw, hashed = make_verification_token()
+    now = dt.datetime.utcnow()
+    expires = now + dt.timedelta(hours=24)
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE pending_registrations
+        SET token_hash=%s, sent_at=%s, expires_at=%s
+        WHERE id=%s
+        """,
+        (hashed, now, expires, pending_row["id"]),
+    )
+    conn.commit()
+    conn.close()
+
+    link = verification_link_pending(pending_row["id"], raw)
+    subject = f"Verify your {SITE_NAME} email"
+    html = f"""
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+      <h2>Verify your email</h2>
+      <p>Hi {pending_row['username']}, click the button below to verify your address for {SITE_NAME}.</p>
+      <p><a href="{link}" style="background:#10b981;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Verify email</a></p>
+      <p>If the button doesn’t work, paste this URL into your browser:</p>
+      <code>{link}</code>
+      <p>This link expires in 24 hours.</p>
+      <hr><small>Replies go to Admin@leafmods.com</small>
+    </div>
+    """
+    ok = send_email(pending_row["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
+    if not ok:
+        current_app.logger.warning("Verification email queued but SMTP send failed. User may need to use Resend.")
+    return ok
+
+# ---------------------------
+# File utils (clam + B2 + images)
+# ---------------------------
+def clam_scan(path, timeout=120):
+    app.logger.info(f"🔍 Starting file security check: {path}")
+    try:
+        size = os.path.getsize(path)
+        if size > 200 * 1024 * 1024:
+            return False, "File too large (max 200MB)"
+        try:
+            result = subprocess.run(
+                ["clamscan", "--no-summary", "--max-filesize=200M", "--max-scansize=200M", path],
+                capture_output=True, text=True, timeout=30
+            )
+            if result.returncode == 0:
+                return True, None
+            elif result.returncode == 1 or "FOUND" in result.stdout:
+                return False, "Potential security threat detected"
+        except Exception:
+            pass
+        with open(path, "rb") as f:
+            sample = f.read(1024 * 1024)
+            for pattern in [b"<script", b"eval(", b"system(", b"exec(", b"shell_exec", b"cmd.exe", b"powershell"]:
+                if pattern in sample.lower():
+                    return False, "Suspicious content detected in file"
+        return True, "Basic validation completed (ClamAV unavailable)"
+    except Exception as e:
+        return False, f"File validation failed: {e}"
+
+def upload_to_b2(local_path, remote_path):
+    app.logger.info("🔍 DEBUG: Starting B2 upload")
+    if not (B2_APPLICATION_KEY_ID and B2_APPLICATION_KEY):
+        app.logger.error("❌ B2 credentials missing!")
+        return None
+    if not os.path.exists(local_path):
+        app.logger.error("❌ File does not exist")
+        return None
+    try:
+        b2_api.authorize_account("production", B2_APPLICATION_KEY_ID, B2_APPLICATION_KEY)
+        bucket = b2_api.get_bucket_by_name(B2_BUCKET_NAME)
+        with open(local_path, "rb") as f:
+            data = f.read()
+        info = bucket.upload_bytes(data, remote_path)
+        return f"{B2_PUBLIC_URL}/{remote_path}"
+    except Exception as e:
+        app.logger.error("❌ B2 upload failed: %s", e)
+        app.logger.error(traceback.format_exc())
+        return None
+
+def save_web_images(file_storage, out_remote_prefix):
+    app.logger.info(f"🔍 DEBUG: Starting image processing for prefix: {out_remote_prefix}")
+    tmp_path = None; tmp800=None; tmp400=None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+            file_storage.save(tmp.name)
+            tmp_path = tmp.name
+        if not os.path.exists(tmp_path):
+            return None, None
+        with Image.open(tmp_path) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im800 = im.copy(); im800.thumbnail((800, 800))
+            tmp800 = tempfile.NamedTemporaryFile(suffix=".webp", delete=False)
+            im800.save(tmp800.name, "WEBP", quality=85, method=6)
+            im400 = im.copy(); im400.thumbnail((400, 400))
+            tmp400 = tempfile.NamedTemporaryFile(suffix=".webp", delete=False)
+            im400.save(tmp400.name, "WEBP", quality=85, method=6)
+        url800 = upload_to_b2(tmp800.name, out_remote_prefix + "-800.webp")
+        url400 = upload_to_b2(tmp400.name, out_remote_prefix + "-400.webp")
+        return url800, url400
+    except Exception as e:
+        app.logger.error("❌ save_web_images error: %s", e)
+        app.logger.error(traceback.format_exc())
+        return None, None
+    finally:
+        for p in [tmp_path, tmp800.name if tmp800 else None, tmp400.name if tmp400 else None]:
+            try:
+                if p and os.path.exists(p):
+                    os.remove(p)
+            except Exception:
+                pass
+
+# ---------------------------
+# Static setup
+# ---------------------------
+def ensure_mods_storage():
+    mods_dir = os.path.join(app.static_folder, "mods")
+    if os.path.islink(mods_dir): return
+    if os.path.exists(mods_dir):
+        app.logger.warning("static/mods exists but is not a symlink; proceeding.")
+        return
+    os.makedirs(mods_dir, exist_ok=True)
+    app.logger.warning("Created local static/mods directory.")
+
+_asset_hash = {}
+def _hash_file(p: Path):
+    h = hashlib.md5()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""): h.update(chunk)
+    return h.hexdigest()[:10]
+
+def build_asset_map():
+    static_dir = Path(app.static_folder)
+    if not static_dir.exists(): return
+    for p in static_dir.rglob("*.*"):
+        if p.is_file():
+            rel = str(p.relative_to(static_dir)).replace("\\", "/")
+            _asset_hash[rel] = _hash_file(p)
+
+@app.context_processor
+def inject_asset_url():
+    def asset_url(path):
+        v = _asset_hash.get(path, "")
+        return url_for("static", filename=path, v=v) if v else url_for("static", filename=path)
+    return {"asset_url": asset_url}
+
+_initialized = False
+@app.before_request
+def _startup_once():
+    global _initialized
+    if not _initialized:
+        ensure_mods_storage()
+        build_asset_map()
+        _initialized = True
+
+# ---------------------------
+# Routes
+# ---------------------------
+@app.route("/")
+def home():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        """
+        SELECT g.id, g.name, SUM(m.downloads) AS total_downloads
+        FROM games g
+        LEFT JOIN mods m ON g.id = m.game_id
+        GROUP BY g.id, g.name
+        ORDER BY total_downloads DESC
+        """
+    )
+    games = cursor.fetchall()
+    conn.close()
+    return render_template("index.html", games=games)
+
+@app.route("/img/games/<path:filename>")
+def game_images(filename):
+    return send_from_directory(os.path.join(app.static_folder, "img/games"), filename)
+
+# -------- Login / Register (with pending verification) --------
+@app.route("/login", methods=["GET", "POST"])
+@limiter.limit("10 per minute")
+def login():
+    next_page = request.form.get("next") or request.args.get("next") or url_for("account")
+    error = None
+    if request.method == "POST":
+        email_or_username = request.form["email"]
+        password = request.form["password"]
+        recaptcha_token = request.form.get("g-recaptcha-response")
+
+        if not recaptcha_token or not verify_recaptcha(recaptcha_token):
+            error = "reCAPTCHA verification failed. Try again."
+            return render_template("login.html", error=error)
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT * FROM users WHERE email = %s OR username = %s",
+            (email_or_username, email_or_username),
+        )
+        user = cursor.fetchone()
+        conn.close()
+
+        if user and user.get("is_banned"):
+            flash("This account has been banned.")
+            return redirect(url_for("login"))
+
+        if user and bcrypt.check_password_hash(user["password_hash"], password):
+            login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
+            session["user"] = user["username"]
+            return redirect(next_page)
+
+        error = "Invalid email or password."
+    return render_template("login.html", error=error)
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        email = request.form["email"].strip().lower()
+        password = request.form["password"]
+        confirm_password = request.form["confirm_password"]
+        recaptcha_token = request.form.get("g-recaptcha-response")
+
+        if not recaptcha_token or not verify_recaptcha(recaptcha_token):
+            flash("reCAPTCHA verification failed. Try again.", "danger")
+            return redirect(url_for("register"))
+
+        if len(username) < 6:
+            flash("Username must be at least 6 characters long.", "danger")
+            return redirect(url_for("register"))
+
+        if not re.match(r"^[a-zA-Z0-9_]+$", username):
+            flash("Username can only contain letters, numbers, and underscores.", "danger")
+            return redirect(url_for("register"))
+
+        banned_usernames = [
+            "admin","moderator","staff","support","system","owner","leafmods","kushmods",
+            "fuck","shit","bitch","nigg","cunt","modmail","report","official","nazi",
+            "hitler","porn","xxx","sex","root","superuser","webmaster","team","slave"
+        ]
+        if any(b in username.lower() for b in banned_usernames):
+            flash("Username contains restricted words. Try something else.", "danger")
+            return redirect(url_for("register"))
+
+        if password != confirm_password:
+            flash("Passwords do not match.", "danger")
+            return redirect(url_for("register"))
+
+        if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
+            flash("Please enter a valid email address.", "danger")
+            return redirect(url_for("register"))
+
+        if not is_strong_password(password):
+            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
+            return redirect(url_for("register"))
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        # opportunistic cleanup (guard against NULL)
+        cursor.execute("DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()")
+
+        # hard-bans
+        cursor.execute(
+            "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
+            (email, username),
+        )
+        if cursor.fetchone():
+            conn.close()
+            flash("This email or username is banned and cannot be used.")
+            return redirect(url_for("register"))
+
+        # duplicates
+        cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
+        if cursor.fetchone():
+            conn.close()
+            flash("Username already taken.", "danger")
+            return redirect(url_for("register"))
+
+        cursor.execute("SELECT 1 FROM users WHERE email=%s", (email,))
+        if cursor.fetchone():
+            conn.close()
+            flash("Email already registered.", "danger")
+            return redirect(url_for("register"))
+
+        # create/update pending row
+        pw_hash = bcrypt.generate_password_hash(password).decode("utf-8")
+
+        cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
+        pending = cursor.fetchone()
+
+        if pending:
+            # Set placeholder timestamps to satisfy NOT NULL; will be overwritten in send_verification_email_pending
+            cursor.execute(
+                """
+                UPDATE pending_registrations
+                SET username=%s,
+                    password_hash=%s,
+                    token_hash='',
+                    sent_at=UTC_TIMESTAMP(),
+                    expires_at=UTC_TIMESTAMP()
+                WHERE id=%s
+                """,
+                (username, pw_hash, pending["id"]),
+            )
+            conn.commit()
+            pending_id = pending["id"]
+        else:
+            # Provide sent_at/expires_at on insert too (same reason)
+            cursor.execute(
+                """
+                INSERT INTO pending_registrations
+                    (email, username, password_hash, token_hash, sent_at, expires_at)
+                VALUES
+                    (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                """,
+                (email, username, pw_hash, ""),
+            )
+            conn.commit()
+            pending_id = cursor.lastrowid
+
+        # send verification email (this sets real token_hash/sent_at/expires_at)
+        cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
+        pending_row = cursor.fetchone()
+        conn.close()
+
+        ok = send_verification_email_pending(pending_row)
+        if not ok:
+            flash("We saved your sign-up, but couldn’t send the email right now. Use ‘Resend email’ in a few minutes.", "warning")
+        return redirect(url_for("verify_bp.verify_sent", email=email))
+    return render_template("login.html")
+
+@verify_bp.route("/resend-pending", methods=["POST"])
+@limiter.limit("3 per hour")
+def resend_pending():
+    email = (request.form.get("email") or "").strip().lower()
+    if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
+        flash("Enter a valid email.", "danger")
+        return redirect(url_for("verify_bp.verify_sent"))
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    # cleanup expired first
+    cur.execute("DELETE FROM pending_registrations WHERE expires_at < UTC_TIMESTAMP()")
+
+    cur.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
+    pending = cur.fetchone()
+    if not pending:
+        conn.close()
+        flash("No pending signup found for that email. Register again.", "warning")
+        return redirect(url_for("register"))
+
+    # simple per-email throttle: require 5 minutes between sends
+    last_sent = pending.get("sent_at")
+    if last_sent and (dt.datetime.utcnow() - last_sent).total_seconds() < 300:
+        conn.close()
+        flash("Please wait a few minutes before requesting another email.")
+        return redirect(url_for("verify_bp.verify_sent", email=email))
+
+    conn.close()
+    send_verification_email_pending(pending)
+    flash("Verification email sent.")
+    return redirect(url_for("verify_bp.verify_sent", email=email))
+
+@verify_bp.route("/verify-pending")
+def verify_pending():
+    pid = request.args.get("pid", type=int)
+    raw = request.args.get("token", type=str)
+    if not pid or not raw:
+        flash("Invalid verification link.")
+        return redirect(url_for("login"))
+
+    token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT * FROM pending_registrations WHERE id=%s", (pid,))
+    pending = cur.fetchone()
+    if not pending or not pending.get("token_hash"):
+        conn.close()
+        flash("Invalid or already used verification link.")
+        return redirect(url_for("login"))
+
+    if pending["token_hash"] != token_hash:
+        conn.close()
+        flash("Invalid verification token.")
+        return redirect(url_for("login"))
+
+    if pending.get("expires_at") and dt.datetime.utcnow() > pending["expires_at"]:
+        conn.close()
+        flash("Verification link has expired. Please resend a new one.")
+        return redirect(url_for("verify_bp.verify_sent", email=pending["email"]))
+
+    # create the real user now
+    # if username got taken since pending, pick a variant
+    username = pending["username"]
+    cur.execute("SELECT 1 FROM users WHERE username=%s", (username,))
+    if cur.fetchone():
+        username = ensure_unique_username(username)
+
+    cur.execute("SELECT 1 FROM users WHERE email=%s", (pending["email"],))
+    if cur.fetchone():
+        # user got created in the meantime; treat as success and just log them in
+        cur.execute("DELETE FROM pending_registrations WHERE id=%s", (pid,))
+        conn.commit()
+        cur.execute("SELECT * FROM users WHERE email=%s", (pending["email"],))
+        row = cur.fetchone()
+        conn.close()
+        login_user(User(row["id"], row["username"], row["email"], row.get("is_admin", 0)))
+        session["user"] = row["username"]
+        flash("Your email is verified! You’re good to go.")
+        return redirect(url_for("account"))
+
+    cur.execute(
+        """
+        INSERT INTO users (username, email, password_hash, email_verified)
+        VALUES (%s,%s,%s,1)
+        """,
+        (username, pending["email"], pending["password_hash"]),
+    )
+
+    conn.commit()
+    user_id = cur.lastrowid
+    # consume pending
+    cur.execute("DELETE FROM pending_registrations WHERE id=%s", (pid,))
+    conn.commit()
+    cur.execute("SELECT id, username, email, is_admin FROM users WHERE id=%s", (user_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    login_user(User(row["id"], row["username"], row["email"], row.get("is_admin", 0)))
+    session["user"] = row["username"]
+    flash("Your email is verified! You’re good to go.")
+    return redirect(url_for("account"))
+
+# -------- Legacy verify for already-created users (kept) --------
+@verify_bp.route("/resend-verification", methods=["POST"])
+@limiter.limit("3 per hour")
+@login_required
+def resend_verification():
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT * FROM users WHERE id=%s", (current_user.id,))
+    user = cur.fetchone()
+    if user["email_verified"]:
+        conn.close()
+        flash("Already verified.")
+        return redirect(url_for("account"))
+
+    # throttle per-user 5 minutes
+    cur.execute("SELECT last_verification_resent_at FROM users WHERE id=%s", (current_user.id,))
+    last = cur.fetchone()["last_verification_resent_at"]
+    if last and (dt.datetime.utcnow() - last).total_seconds() < 300:
+        conn.close()
+        flash("Please wait a few minutes before requesting another email.")
+        return redirect(url_for("account"))
+
+    # generate token on users table (legacy scheme)
+    raw, hashed = make_verification_token()
+    now = dt.datetime.utcnow()
+    expires = now + dt.timedelta(hours=24)
+    cur.execute(
+        """
+        UPDATE users
+        SET email_verification_hash=%s,email_verification_sent_at=%s,
+            email_verification_expires_at=%s,last_verification_resent_at=%s
+        WHERE id=%s
+        """,
+        (hashed, now, expires, now, current_user.id),
+    )
+    conn.commit()
+    link = f"{BASE_URL}/verify?uid={current_user.id}&token={raw}"
+    subject = f"Verify your {SITE_NAME} email"
+    html = f"""
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+      <h2>Verify your email</h2>
+      <p>Hi {user['username']}, click the button below to verify your address for {SITE_NAME}.</p>
+      <p><a href="{link}" style="background:#10b981;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Verify email</a></p>
+      <p>If the button doesn’t work, paste this URL into your browser:</p>
+      <code>{link}</code>
+      <p>This link expires in 24 hours.</p>
+      <hr><small>Replies go to Admin@leafmods.com</small>
+    </div>
+    """
+    send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
+    conn.close()
+    flash("Verification email sent.")
+    return redirect(url_for("account"))
+
+@verify_bp.route("/verify")
+def verify_legacy_user_flow():
+    uid = request.args.get("uid", type=int)
+    raw = request.args.get("token", type=str)
+    if not uid or not raw:
+        flash("Invalid verification link.")
+        return redirect(url_for("login"))
+
+    token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute(
+        "SELECT id,email_verified,email_verification_hash,email_verification_expires_at FROM users WHERE id=%s",
+        (uid,),
+    )
+    user = cur.fetchone()
+    if not user or not user["email_verification_hash"]:
+        conn.close()
+        flash("Invalid or already used verification link.")
+        return redirect(url_for("login"))
+
+    if user["email_verification_hash"] != token_hash:
+        conn.close()
+        flash("Invalid verification token.")
+        return redirect(url_for("login"))
+
+    if user["email_verification_expires_at"] and dt.datetime.utcnow() > user["email_verification_expires_at"]:
+        conn.close()
+        flash("Verification link has expired. Please resend a new one.")
+        return redirect(url_for("account"))
+
+    cur.execute(
+        """
+        UPDATE users
+        SET email_verified=1,
+            email_verification_hash=NULL,
+            email_verification_sent_at=NULL,
+            email_verification_expires_at=NULL
+        WHERE id=%s
+        """,
+        (uid,),
+    )
+    conn.commit()
+    conn.close()
+    flash("Your email is verified! You’re good to go.")
+    return redirect(url_for("account"))
+
+# -------- OAuth finalizers --------
+@app.route("/google_login")
+def google_login():
+    if not google.authorized:
+        flash("Google auth failed.")
+        return redirect(url_for("login"))
+    resp = google.get("/oauth2/v2/userinfo")
+    if not resp.ok:
+        flash("Could not fetch Google profile.")
+        return redirect(url_for("login"))
+    data = resp.json()
+    email = (data.get("email") or "").lower()
+    email_verified = bool(data.get("verified_email"))
+    name_guess = (data.get("given_name") or data.get("name") or email.split("@")[0] or "user")
+    if not email:
+        flash("Google account has no email.")
+        return redirect(url_for("login"))
+
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT * FROM users WHERE email=%s", (email,))
+    user = cur.fetchone()
+    if not user:
+        username = ensure_unique_username(slugify(name_guess) or "user")
+        pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
+        cur.execute(
+            "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
+            (username, email, pw_hash, 1 if email_verified else 0),
+        )
+        conn.commit()
+        cur.execute("SELECT * FROM users WHERE email=%s", (email,))
+        user = cur.fetchone()
+    conn.close()
+
+    login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
+    session["user"] = user["username"]
+    if not user.get("email_verified"):
+        flash("Your Google email isn’t verified with Google; some actions may be limited.", "warning")
+    return redirect(url_for("account"))
+
+@app.route("/github_login")
+def github_login():
+    if not github.authorized:
+        flash("GitHub auth failed.")
+        return redirect(url_for("login"))
+
+    # Find primary + verified email
+    emails_resp = github.get("/user/emails")
+    if not emails_resp.ok:
+        flash("Could not fetch GitHub emails.")
+        return redirect(url_for("login"))
+    emails = emails_resp.json() or []
+    primary_verified = next((e for e in emails if e.get("primary") and e.get("verified")), None)
+    if not primary_verified:
+        flash("Your GitHub account needs a primary verified email to sign in here. Please verify on GitHub.", "warning")
+        return redirect(url_for("login"))
+    email = primary_verified["email"].lower()
+
+    user_resp = github.get("/user")
+    gh = user_resp.json() if user_resp.ok else {}
+    name_guess = gh.get("name") or gh.get("login") or email.split("@")[0]
+
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT * FROM users WHERE email=%s", (email,))
+    user = cur.fetchone()
+    if not user:
+        username = ensure_unique_username(slugify(name_guess) or "user")
+        pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
+        cur.execute(
+            "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
+            (username, email, pw_hash, 1),
+        )
+        conn.commit()
+        cur.execute("SELECT * FROM users WHERE email=%s", (email,))
+        user = cur.fetchone()
+    conn.close()
+
+    login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
+    session["user"] = user["username"]
+    return redirect(url_for("account"))
+
+# -------- Mods / Upload --------
+@app.route("/upload", methods=["GET", "POST"])
+@limiter.limit("10 per minute")
+@login_required
+def upload():
+    if request.method == "GET":
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM games")
+        games = cursor.fetchall()
+        conn.close()
+        return render_template("upload.html", games=games)
+
+    try:
+        mod_name = bleach.clean(request.form.get("mod_name", "").strip(), tags=[], attributes={}, strip=True)
+        game_id = request.form.get("game_id")
+        description = bleach.clean(request.form.get("description", "").strip(), tags=[], attributes={}, strip=True)
+        tags = bleach.clean(request.form.get("tags", "").strip(), tags=[], attributes={}, strip=True)
+        dependencies = bleach.clean(request.form.get("dependencies", "").strip(), tags=[], attributes={}, strip=True)
+        version = bleach.clean(request.form.get("version", "").strip(), tags=[], attributes={}, strip=True)
+        mod_file = request.files.get("mod_file")
+        thumbnail_file = request.files.get("thumbnail")
+        gallery_files = request.files.getlist("gallery_images")
+
+        if not mod_file or not mod_file.filename.lower().endswith(".zip"):
+            return jsonify({"ok": False, "error": "Only .zip files are allowed!"}), 400
+
+        safe_mod_filename = secure_filename(mod_file.filename)
+        if "/" in safe_mod_filename or "\\" in safe_mod_filename:
+            return jsonify({"ok": False, "error": "Invalid filename!"}), 400
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute("SELECT 1 FROM mods WHERE title = %s", (mod_name,))
+        if cursor.fetchone():
+            conn.close()
+            return jsonify({"ok": False, "error": "Mod title already exists. Please choose a different name."}), 400
+
+        cursor.execute(
+            """
+            SELECT COUNT(*) AS recent_uploads
+            FROM mods
+            WHERE uploader_id=%s AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
+            """,
+            (current_user.id,),
+        )
+        if cursor.fetchone()["recent_uploads"] >= 5:
+            conn.close()
+            return jsonify({"ok": False, "error": "Upload limit exceeded. Please wait before uploading more mods."}), 400
+
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".zip")
+        mod_file.save(tmp_path)
+        file_hash = hashlib.sha256(open(tmp_path, "rb").read()).hexdigest()
+
+        cursor.execute("SELECT title, uploader_id FROM mods WHERE file_hash=%s", (file_hash,))
+        duplicate_file = cursor.fetchone()
+        if duplicate_file:
+            os.close(tmp_fd); os.remove(tmp_path); conn.close()
+            if duplicate_file["uploader_id"] == current_user.id:
+                return jsonify({"ok": False, "error": "You have already uploaded this exact file."}), 400
+            return jsonify({"ok": False, "error": f"This file has already been uploaded as '{duplicate_file['title']}'."}), 400
+
+        cursor.execute("SELECT name FROM games WHERE id=%s", (game_id,))
+        game = cursor.fetchone()
+        if not game:
+            os.close(tmp_fd); os.remove(tmp_path); conn.close()
+            return jsonify({"ok": False, "error": "Game not found!"}), 400
+
+        game_slug = slugify(game["name"])
+        mod_slug = slugify(mod_name)
+
+        try:
+            with zipfile.ZipFile(tmp_path, "r") as zip_ref:
+                if zip_ref.testzip() is not None:
+                    os.close(tmp_fd); os.remove(tmp_path); conn.close()
+                    return jsonify({"ok": False, "error": "Corrupted ZIP file."}), 400
+                disallowed_exts = (".exe", ".dll", ".bat", ".js", ".vbs", ".scr", ".com")
+                for name in zip_ref.namelist():
+                    if name.lower().endswith(disallowed_exts):
+                        os.close(tmp_fd); os.remove(tmp_path); conn.close()
+                        return jsonify({"ok": False, "error": f"ZIP contains disallowed file: {name}"}), 400
+        except zipfile.BadZipFile:
+            os.close(tmp_fd); os.remove(tmp_path); conn.close()
+            return jsonify({"ok": False, "error": "Invalid ZIP file."}), 400
+
+        ok, reason = clam_scan(tmp_path, timeout=120)
+        if not ok:
+            os.close(tmp_fd); os.remove(tmp_path); conn.close()
+            return jsonify({"ok": False, "error": reason}), 400
+
+        remote_zip = f"{game_slug}/{mod_slug}.zip"
+        file_url = upload_to_b2(tmp_path, remote_zip)
+        os.close(tmp_fd); os.remove(tmp_path)
+        if not file_url:
+            conn.close()
+            return jsonify({"ok": False, "error": "Failed to upload to storage."}), 400
+
+        thumbnail_url = None
+        if thumbnail_file and thumbnail_file.filename:
+            thumb_base = f"{game_slug}/{mod_slug}_thumb"
+            t800, t400 = save_web_images(thumbnail_file, thumb_base)
+            thumbnail_url = t800 or t400
+
+        cursor.execute(
+            """
+            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url, scan_status, version, file_hash)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """,
+            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url, "safe", version, file_hash),
+        )
+        mod_id = cursor.lastrowid
+
+        gallery_files = [g for g in gallery_files if g and g.filename]
+        for i, gallery_img in enumerate(gallery_files, start=1):
+            if not gallery_img.filename.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")):
+                continue
+            gallery_img.seek(0, 2); size = gallery_img.tell(); gallery_img.seek(0)
+            if size > 10 * 1024 * 1024:
+                continue
+            gallery_base = f"{game_slug}/{mod_slug}_gallery_{i}"
+            g800, g400 = save_web_images(gallery_img, gallery_base)
+            url = g800 or g400
+            if url:
+                cursor.execute("INSERT INTO mod_images (mod_id, image_url) VALUES (%s,%s)", (mod_id, url))
+
+        conn.commit()
+        conn.close()
+
+        return jsonify({"ok": True, "mod_id": mod_id, "redirect_url": url_for("mod_page", mod_id=mod_id)}), 201
+
+    except Exception as e:
+        app.logger.error("Upload error: %s", e)
+        app.logger.error(traceback.format_exc())
+        try:
+            if "tmp_fd" in locals(): os.close(tmp_fd)
+            if "tmp_path" in locals() and os.path.exists(tmp_path): os.remove(tmp_path)
+        except Exception:
+            pass
+        try:
+            if "conn" in locals(): conn.close()
+        except Exception:
+            pass
+        return jsonify({"ok": False, "error": "An unexpected error occurred during upload."}), 500
+
+@app.route("/mods/<int:game_id>")
+def mods(game_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM games WHERE id=%s", (game_id,))
+    game = cursor.fetchone()
+    cursor.execute("SELECT * FROM mods WHERE game_id=%s ORDER BY downloads DESC", (game_id,))
+    mods_list = cursor.fetchall()
+    conn.close()
+    if not game:
+        abort(404)
+    return render_template("mods.html", game=game, mods=mods_list, user=session.get("user"))
+
+@app.route("/mod/<int:mod_id>")
+def mod_page(mod_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        """
+        SELECT m.*, g.name AS game_name,
+               u.username AS uploader_username,
+               u.kofi_link AS uploader_kofi_link,
+               u.patreon_link AS uploader_patreon_link,
+               u.paypal_link AS uploader_paypal_link
+        FROM mods m
+        JOIN users u ON m.uploader_id = u.id
+        JOIN games g ON m.game_id = g.id
+        WHERE m.id = %s
+        """,
+        (mod_id,),
+    )
+    mod = cursor.fetchone()
+    if not mod:
+        conn.close(); abort(404)
+
+    cursor.execute(
+        """
+        SELECT mc.id, mc.comment, mc.created_at, mc.likes, u.username
+        FROM mod_comments mc
+        JOIN users u ON mc.user_id = u.id
+        WHERE mc.mod_id = %s
+        ORDER BY mc.likes DESC, mc.created_at DESC
+        """,
+        (mod_id,),
+    )
+    comments = cursor.fetchall()
+
+    if current_user.is_authenticated:
+        cursor.execute("SELECT 1 FROM mod_votes WHERE mod_id=%s AND user_id=%s", (mod_id, current_user.id))
+        user_liked_mod = cursor.fetchone() is not None
+        cursor.execute("SELECT comment_id FROM comment_votes WHERE user_id = %s", (current_user.id,))
+        liked_comments = {row["comment_id"] for row in cursor.fetchall()}
+    else:
+        user_liked_mod = False
+        liked_comments = set()
+
+    cursor.execute("SELECT image_url FROM mod_images WHERE mod_id=%s", (mod_id,))
+    mod["gallery"] = [row["image_url"] for row in cursor.fetchall()]
+
+    conn.close()
+    game = {"id": mod["game_id"], "name": mod["game_name"]}
+
+    return render_template(
+        "mod_page.html",
+        mod=mod, game=game, comments=comments,
+        liked_comments=liked_comments, user_liked_mod=user_liked_mod,
+        user=session.get("user")
+    )
+
+@app.route("/mods/<int:game_id>/<int:mod_id>/download")
+def download_page(game_id, mod_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM mods WHERE id=%s AND game_id=%s", (mod_id, game_id))
+    mod = cursor.fetchone()
+    conn.close()
+    if not mod:
+        abort(404)
+    return render_template("download.html", mod=mod, user=session.get("user"))
+
+@app.route("/download/<int:mod_id>")
+@limiter.limit("5 per minute")
+def download_mod(mod_id):
+    ua = (request.headers.get("User-Agent") or "").lower()
+    if any(bad in ua for bad in ("python-requests", "curl", "wget")):
+        abort(403)
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM mods WHERE id=%s", (mod_id,))
+    mod = cursor.fetchone()
+    if not mod:
+        conn.close()
+        return "Mod not found", 404
+    cursor.execute("UPDATE mods SET downloads = downloads + 1 WHERE id=%s", (mod_id,))
+    conn.commit()
+    conn.close()
+    return redirect(mod["file_url"])
+
+@app.route("/edit/<int:mod_id>", methods=["GET", "POST"])
+@login_required
+def edit_mod(mod_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        """
+        SELECT m.*, g.name AS game_name
+        FROM mods m
+        JOIN games g ON m.game_id = g.id
+        WHERE m.id = %s AND m.uploader_id = %s
+        """,
+        (mod_id, current_user.id),
+    )
+    mod = cursor.fetchone()
+    if not mod:
+        conn.close(); abort(404)
+
+    if request.method == "POST":
+        title = bleach.clean(request.form.get("mod_name", "").strip(), tags=[], attributes={}, strip=True)
+        description = bleach.clean(request.form.get("description", "").strip(), tags=[], attributes={}, strip=True)
+        version = bleach.clean(request.form.get("version", "").strip(), tags=[], attributes={}, strip=True)
+        tags_text = bleach.clean(request.form.get("tags", "").strip(), tags=[], attributes={}, strip=True)
+        dependencies = bleach.clean(request.form.get("dependencies", "").strip(), tags=[], attributes={}, strip=True)
+        mod_file = request.files.get("mod_file")
+        thumbnail = request.files.get("thumbnail")
+
+        update_fields = {
+            "title": title,
+            "description": description,
+            "version": version,
+            "tags": tags_text,
+            "dependencies": dependencies,
+        }
+
+        game_slug = slugify(mod["game_name"])
+        mod_slug = slugify(title or mod["title"])
+
+        if mod_file and mod_file.filename.lower().endswith(".zip"):
+            safe_mod_filename = secure_filename(mod_file.filename)
+            if "/" in safe_mod_filename or "\\" in safe_mod_filename:
+                flash("Invalid filename!", "danger")
+                return redirect(url_for("edit_mod", mod_id=mod_id))
+            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_z:
+                mod_file.save(tmp_z.name)
+                new_url = upload_to_b2(tmp_z.name, f"{game_slug}/{mod_slug}.zip")
+            try: os.remove(tmp_z.name)
+            except Exception: pass
+            if new_url:
+                update_fields["file_url"] = new_url
+
+        if thumbnail and thumbnail.filename:
+            base = f"{game_slug}/{mod_slug}_thumb"
+            t800, t400 = save_web_images(thumbnail, base)
+            if t800 or t400:
+                update_fields["thumbnail_url"] = t800 or t400
+
+        sql = "UPDATE mods SET " + ", ".join([f"{field} = %s" for field in update_fields.keys()]) + " WHERE id = %s"
+        values = list(update_fields.values()) + [mod_id]
+        try:
+            cursor.execute(sql, values)
+            conn.commit()
+        except Exception as e:
+            app.logger.error("SQL update failed: %s", e)
+            conn.rollback()
+            abort(500)
+        finally:
+            conn.close()
+        return redirect(url_for("account"))
+
+    conn.close()
+    return render_template("edit_mod.html", mod=mod)
+
+# -------- Comments & Likes --------
+BANNED_KEYWORDS = [
+    "nigg", "fagg", "kike", "chink", "coon", "wetback", "spic", "towelhead",
+    "sandnigg", "heil hitler", "white power", "gas the", "kill all", "jewish scum",
+    "porn", "xxx", "onlyfans", "nudes", "blowjob", "dick pic", "pussy", "anal", "cum", "cock",
+    "buy now", "free robux", "click here", "bit.ly", "cash app", "venmo me", "paypal me", "telegram",
+    "visit my", "get rich quick", "hot singles", "crypto giveaway",
+    "http://", "https://", ".onion", ".ru", "t.me/",
+    "kill yourself", "kys", "die in a fire", "retard", "mentally ill", "autist", "rape",
+    "white genocide", "great replacement", "the holocaust didn’t happen",
+    "<script", "</script", "onerror=", "onload=", "document.cookie", "alert(", "eval(", "fetch(", "window.location"
+]
+MIN_COMMENT_LENGTH = 5
+
+def is_comment_clean(comment):
+    lower = comment.lower()
+    if len(lower.strip()) < MIN_COMMENT_LENGTH:
+        return False, "Comment too short. Add more detail."
+    for banned in BANNED_KEYWORDS:
+        if banned in lower:
+            return False, f"Comment contains restricted content (matched: '{banned}')"
+    return True, None
+
+from flask_wtf.csrf import validate_csrf  # keep this import
+# DO NOT import csrf_exempt
+
+@app.route("/mod/<int:mod_id>/like", methods=["POST"])
+@login_required
+def toggle_mod_like(mod_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT id FROM mod_votes WHERE mod_id=%s AND user_id=%s", (mod_id, current_user.id))
+    vote = cursor.fetchone()
+    if vote:
+        cursor.execute("DELETE FROM mod_votes WHERE id=%s", (vote["id"],))
+        cursor.execute("UPDATE mods SET upvotes = upvotes - 1 WHERE id=%s AND upvotes > 0", (mod_id,))
+    else:
+        cursor.execute("INSERT INTO mod_votes (mod_id, user_id) VALUES (%s,%s)", (mod_id, current_user.id))
+        cursor.execute("UPDATE mods SET upvotes = upvotes + 1 WHERE id=%s", (mod_id,))
+    conn.commit()
+    conn.close()
+    return redirect(request.referrer or url_for("mod_page", mod_id=mod_id))
+
+@app.route("/comment/<int:comment_id>/like", methods=["POST"])
+@login_required
+def toggle_comment_like(comment_id):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT id FROM comment_votes WHERE comment_id=%s AND user_id=%s", (comment_id, current_user.id))
+    vote = cursor.fetchone()
+    if vote:
+        cursor.execute("DELETE FROM comment_votes WHERE id=%s", (vote["id"],))
+        cursor.execute("UPDATE mod_comments SET likes = likes - 1 WHERE id=%s AND likes > 0", (comment_id,))
+    else:
+        cursor.execute("INSERT INTO comment_votes (comment_id, user_id) VALUES (%s,%s)", (comment_id, current_user.id))
+        cursor.execute("UPDATE mod_comments SET likes = likes + 1 WHERE id=%s", (comment_id,))
+    conn.commit()
+    conn.close()
+    return redirect(request.referrer or url_for("home"))
+
+# -------- Account / Admin --------
+@app.route("/account")
+@login_required
+def account():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM mods WHERE uploader_id=%s", (current_user.id,))
+    user_mods = cursor.fetchall()
+    mod_count = len(user_mods)
+    if mod_count == 0:
+        flash("You must upload a mod before setting a support link.", "error")
+    upload_count = mod_count
+    download_total = sum((mod["downloads"] or 0) for mod in user_mods)
+    conn.close()
+    return render_template(
+        "account.html",
+        user=current_user, user_mods=user_mods,
+        upload_count=upload_count, download_total=download_total,
+        user_has_mods=(mod_count > 0)
+    )
+
+@app.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    if request.method == "POST":
+        current_pw = request.form["current_password"]
+        new = request.form["new_password"]
+        confirm = request.form["confirm_password"]
+
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT password_hash FROM users WHERE id=%s", (current_user.id,))
+        row = cursor.fetchone()
+
+        if not row or not bcrypt.check_password_hash(row["password_hash"], current_pw):
+            flash("Current password is incorrect.", "danger")
+            conn.close()
+            return redirect(url_for("change_password"))
+
+        if new != confirm:
+            flash("New passwords do not match.", "danger")
+            conn.close()
+            return redirect(url_for("change_password"))
+
+        if not is_strong_password(new):
+            flash("New password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
+            conn.close()
+            return redirect(url_for("change_password"))
+
+        new_hash = bcrypt.generate_password_hash(new).decode("utf-8")
+        cursor.execute("UPDATE users SET password_hash=%s WHERE id=%s", (new_hash, current_user.id))
+        conn.commit()
+        conn.close()
+
+        flash("Password updated successfully.", "success")
+        return redirect(url_for("account"))
+
+    return render_template("change_password.html")
+
+@app.route("/user/<username>")
+def user_profile(username):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM users WHERE username=%s", (username,))
+    user = cursor.fetchone()
+    if not user:
+        conn.close(); abort(404)
+    cursor.execute(
+        """
+        SELECT mods.*, games.name AS game_name
+        FROM mods
+        JOIN games ON mods.game_id = games.id
+        WHERE uploader_id=%s
+        """,
+        (user["id"],),
+    )
+    mods = cursor.fetchall()
+    conn.close()
+    return render_template("user_profile.html", user=user, mods=mods)
+
+def admin_required(func):
+    from functools import wraps
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        if not current_user.is_authenticated or not getattr(current_user, "is_admin", False):
+            abort(403)
+        return func(*args, **kwargs)
+    return wrapper
+
+@app.route("/admin", methods=["GET"])
+@login_required
+@admin_required
+def admin_panel():
+    search_query = request.args.get("q", "").strip().lower()
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    mods = []; users = []; comments = []
+    if search_query:
+        cursor.execute("SELECT * FROM mods WHERE LOWER(title) LIKE %s", (f"%{search_query}%",))
+        mods = cursor.fetchall()
+        cursor.execute(
+            "SELECT * FROM users WHERE LOWER(username) LIKE %s OR LOWER(email) LIKE %s",
+            (f"%{search_query}%", f"%{search_query}%"),
+        )
+        users = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT mc.*, u.username, m.title AS mod_title, m.id AS mod_id
+            FROM mod_comments mc
+            JOIN users u ON mc.user_id = u.id
+            JOIN mods m ON mc.mod_id = m.id
+            WHERE LOWER(mc.comment) LIKE %s OR LOWER(u.username) LIKE %s OR LOWER(m.title) LIKE %s
+            ORDER BY mc.created_at DESC
+            """,
+            (f"%{search_query}%", f"%{search_query}%", f"%{search_query}%"),
+        )
+        comments = cursor.fetchall()
+    else:
+        cursor.execute(
+            """
+            SELECT m.*, u.username AS uploader_name
+            FROM mods m
+            JOIN users u ON m.uploader_id = u.id
+            ORDER BY m.created_at DESC
+            """
+        )
+        mods = cursor.fetchall()
+        cursor.execute("SELECT * FROM users WHERE is_banned = 0 ORDER BY id DESC")
+        users = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT mc.*, u.username, m.title AS mod_title, m.id AS mod_id
+            FROM mod_comments mc
+            JOIN users u ON mc.user_id = u.id
+            JOIN mods m ON mc.mod_id = m.id
+            ORDER BY mc.created_at DESC
+            """
+        )
+        comments = cursor.fetchall()
+
+    conn.close()
+    return render_template("admin.html", mods=mods, users=users, comments=comments, query=search_query)
+
+@app.route("/admin/delete_mod/<int:mod_id>", methods=["POST"])
+@login_required
+@admin_required
+def delete_mod(mod_id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM mods WHERE id=%s", (mod_id,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin_panel"))
+
+@app.route("/admin/delete_comment/<int:comment_id>", methods=["POST"])
+@login_required
+@admin_required
+def delete_comment(comment_id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM mod_comments WHERE id=%s", (comment_id,))
+    conn.commit()
+    conn.close()
+    return redirect(url_for("admin_panel"))
+
+@app.route("/ban/<int:user_id>", methods=["POST"])
+@login_required
+@admin_required
+def ban_user(user_id):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET is_banned=1 WHERE id=%s", (user_id,))
+    conn.commit()
+    conn.close()
+    flash("User has been banned.", "success")
+    return redirect(url_for("admin_panel"))
+
+@app.route("/logout")
+@login_required
+def logout():
+    session.pop("user", None)
+    logout_user()
+    return redirect(url_for("home"))
+
+# -------- Misc --------
+@app.route("/search")
+def search():
+    q = request.args.get("q")
+    if not q:
+        return jsonify({"games": [], "mods": []})
+    try:
+        query = q.lower()
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM games WHERE LOWER(name) LIKE %s", (f"%{query}%",))
+        games = cursor.fetchall()
+        cursor.execute("SELECT * FROM mods WHERE LOWER(title) LIKE %s", (f"%{query}%",))
+        mods = cursor.fetchall()
+        conn.close()
+        return jsonify({"games": games, "mods": mods})
+    except Exception as e:
+        app.logger.error("Error in /search: %s", e)
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/privacy-policy")
+def privacy_policy():
+    return render_template("privacy-policy.html")
+
+@app.after_request
+def add_header(response):
+    if "static" in request.path:
+        response.headers["Cache-Control"] = "public, max-age=604800"
+    elif request.path.endswith(".html") or request.path == "/":
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+# --- Support links (account page) ---
+@app.route('/set_kofi_link', methods=['POST'])
+@login_required
+def set_kofi_link():
+    link = (request.form.get('kofi_link') or '').strip()
+    if link and not is_valid_support_link(link):
+        flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
+        return redirect(url_for('account'))
+    conn = get_db_connection(); cur = conn.cursor()
+    cur.execute("UPDATE users SET kofi_link=%s WHERE id=%s", (link, current_user.id))
+    conn.commit(); conn.close()
+    flash("Ko-fi link updated!", "success")
+    return redirect(url_for('account'))
+
+@app.route('/set_patreon_link', methods=['POST'])
+@login_required
+def set_patreon_link():
+    link = (request.form.get('patreon_link') or '').strip()
+    if link and not is_valid_support_link(link):
+        flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
+        return redirect(url_for('account'))
+    conn = get_db_connection(); cur = conn.cursor()
+    cur.execute("UPDATE users SET patreon_link=%s WHERE id=%s", (link, current_user.id))
+    conn.commit(); conn.close()
+    flash("Patreon link updated!", "success")
+    return redirect(url_for('account'))
+
+@app.route('/set_paypal_link', methods=['POST'])
+@login_required
+def set_paypal_link():
+    link = (request.form.get('paypal_link') or '').strip()
+    if link and not is_valid_support_link(link):
+        flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
+        return redirect(url_for('account'))
+    conn = get_db_connection(); cur = conn.cursor()
+    cur.execute("UPDATE users SET paypal_link=%s WHERE id=%s", (link, current_user.id))
+    conn.commit(); conn.close()
+    flash("PayPal link updated!", "success")
+    return redirect(url_for('account'))
+
+if __name__ == "__main__":
+    app.run(debug=True, host="0.0.0.0")
+
+app.register_blueprint(verify_bp)

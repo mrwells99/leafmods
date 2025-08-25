@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>LeafMods</title>
+    <link rel="stylesheet" href="{{ asset_url('css/styles.css') }}">
+</head>
+<body>
+<header>
+    <div class="container header-container">
+        <div class="logo">
+            <a href="{{ url_for('home') }}">
+                <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+            </a>
+        </div>
+        <nav>
+            <ul>
+                <li><a href="{{ url_for('upload') }}">Upload</a></li>
+                {% if current_user.is_authenticated %}
+                <li><a href="{{ url_for('account') }}">Account</a></li>
+                {% else %}
+                <li><a href="{{ url_for('login') }}">Login</a></li>
+                {% endif %}
+                {% if current_user.is_admin %}
+                    <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+</header>
+<main>
+    <section class="games-list">
+        <h1>Explore Mods</h1>
+        <div class="search-bar-container">
+            <input type="text" id="search-input" placeholder="Search for a game or mod...">
+        </div>
+        <div class="game-container" id="game-results">
+            {% for game in games %}
+                {% set slug = (game.name or 'unknown') | slugify %}
+                <div class="game-card" data-type="game" data-name="{{ game.name | lower }}">
+                    <a href="{{ url_for('mods', game_id=game.id) }}">
+                        <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}">
+                        <h3>{{ game.name or 'Unknown Game' }}</h3>
+                        <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
+                    </a>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="mod-container" id="mod-results"></div>
+    </section>
+</main>
+
+<footer>
+    <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
+</footer>
+<script>
+/* Slugify exactly like server (hyphens, collapse runs, trim) */
+function slugifyHyphen(name) {
+  try {
+    // de-accent then lower
+    name = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  } catch (e) {}
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')   // non-alnum -> -
+    .replace(/^-+|-+$/g, '')       // trim -
+    .replace(/-+/g, '-');          // collapse ---
+}
+
+/* Use thumbnail_url as-is if absolute or already /-rooted; else assume it's under /static/ */
+function normalizeThumbURL(u) {
+  if (!u) return null;
+  // B2 URLs are already complete, just return them
+  return u;
+}
+
+/* tiny debounce helper */
+function debounce(fn, delay) {
+  let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const searchInput = document.getElementById('search-input');
+  const gameResults = document.getElementById('game-results');
+  const modResults = document.getElementById('mod-results');
+  const template = document.getElementById('mod-template').innerHTML;
+  const originalGamesHTML = gameResults.innerHTML;
+
+  searchInput.addEventListener('input', debounce(async () => {
+    const query = searchInput.value.trim().toLowerCase();
+
+    if (!query) {
+      gameResults.innerHTML = originalGamesHTML;
+      modResults.innerHTML = '';
+      return;
+    }
+
+    try {
+      const res = await fetch(`/search?q=${encodeURIComponent(query)}`);
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("application/json")) throw new Error("Unexpected response");
+
+      const data = await res.json();
+
+      // ===== GAMES =====
+      gameResults.innerHTML = '';
+      data.games.forEach(game => {
+        const slug = slugifyHyphen(game.name || '');  // <-- match server
+        const el = document.createElement('div');
+        el.className = 'game-card';
+        el.setAttribute('data-type', 'game');
+        el.setAttribute('data-name', (game.name || '').toLowerCase());
+
+        el.innerHTML = `
+          <a href="/mods/${game.id}">
+            <img loading="lazy"
+                 src="/img/games/${slug}.webp"
+                 alt="${game.name}"
+                 onerror="this.onerror=null;this.src='/img/games/default-game.webp';">
+            <h3>${game.name}</h3>
+            <div class="download-badge absolute">${game.total_downloads || 0}⬇</div>
+          </a>
+        `;
+        gameResults.appendChild(el);
+      });
+
+      // ===== MODS =====
+      modResults.innerHTML = '';
+      data.mods.forEach(mod => {
+        const desc = (mod.description || "").trim();
+        const descClass = desc.length > 60 ? 'fade-out' : '';
+        const thumbURL = normalizeThumbURL(mod.thumbnail_url);
+
+        const thumbnailHTML = thumbURL
+          ? `<img loading="lazy"
+                  src="${thumbURL}"
+                  alt="Thumbnail"
+                  class="mod-thumbnail"
+                  onerror="this.onerror=null;this.src='/static/img/placeholder-thumb.webp';">`
+          : `<div class="mod-thumbnail mod-thumb-placeholder">No image</div>`;
+
+        const cardHTML = template
+          .replace(/__ID__/g, mod.id)
+          .replace('__THUMBNAIL__', thumbnailHTML)
+          .replace('__TITLE__', mod.title)
+          .replace('__DESC__', desc || "No description provided.")
+          .replace('__DESC_CLASS__', descClass)
+          .replace('__DOWNLOADS__', mod.downloads || 0);
+
+        modResults.insertAdjacentHTML('beforeend', cardHTML);
+      });
+    } catch (err) {
+      console.error("Search error:", err);
+    }
+  }, 150));
+});
+</script>
+<template id="mod-template">
+  <a href="/mod/__ID__" class="mod-card">
+    __THUMBNAIL__
+
+    <div class="mod-footer">
+      <div class="mod-title">__TITLE__</div>
+      <div class="mod-bottom-row">
+        <div class="mod-description __DESC_CLASS__">__DESC__</div>
+        <div class="download-badge inline">__DOWNLOADS__⬇</div>
+      </div>
+    </div>
+  </a>
+</template>
+</body>
+</html>

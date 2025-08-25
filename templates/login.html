@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Login - LeafMods</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+</head>
+<body class="auth-body">
+
+<div class="auth-wrapper">
+    <div class="auth-container">
+
+        <!-- 🔐 Login Form -->
+        <div class="auth-box">
+            <h2>Log in to KushMods</h2>
+            {% if error %}
+                <p class="error-msg">{{ error }}</p>
+            {% endif %}
+            <form action="{{ url_for('login') }}" method="POST">
+            <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
+
+            <label>Email or Username</label>
+            <input type="text" name="email" required>
+
+            <label>Password</label>
+            <input type="password" name="password" required>
+
+            <button type="submit" class="auth-btn">Log In</button>
+
+            <div class="oauth-buttons">
+                <a href="/login/google" class="auth-btn google-btn">Login with Google</a>
+                <a href="/login/github" class="auth-btn github-btn">Login with GitHub</a>
+            </div>
+            </form>
+        </div>
+
+        <!-- 📝 Register Form -->
+        <div class="auth-box">
+            <h2>Register for KushMods</h2>
+            <p>Join to upload and explore mods!</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <p class="error-msg">{{ message }}</p>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <!-- Register form -->
+            <form action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+
+            <label>Username</label>
+            <input type="text" name="username" required>
+
+            <label>Email</label>
+            <input type="email" name="email" required>
+
+            <label>Password</label>
+            <input type="password" id="password" name="password" required>
+
+            <label>Confirm Password</label>
+            <input type="password" id="confirm_password" name="confirm_password" required>
+
+            <p id="password_error" class="error-msg" style="display: none;">Passwords do not match.</p>
+
+            <button type="submit" class="auth-btn">Register</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ✅ Shared reCAPTCHA centered below both forms -->
+    <div style="margin-top: 20px; display: flex; justify-content: center;">
+        <div class="g-recaptcha" data-sitekey="6Le8h5IrAAAAAGeWtrTIDYfcAf8aVlyxz7eDpZpB"></div>
+    </div>
+</div>
+
+<!-- ✅ Script to inject token into either form -->
+<script>
+document.querySelectorAll("form").forEach(form => {
+    form.addEventListener("submit", function (e) {
+        const token = document.querySelector("[name='g-recaptcha-response']")?.value;
+
+        if (!token) {
+            e.preventDefault();
+            alert("Please complete the CAPTCHA before submitting.");
+            return;
+        }
+
+        if (!form.querySelector("input[name='g-recaptcha-response']")) {
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = "g-recaptcha-response";
+            hidden.value = token;
+            form.appendChild(hidden);
+        }
+    });
+});
+</script>
+
+</body>
+</html>

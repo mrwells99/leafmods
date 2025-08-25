@@ -1,0 +1,71 @@
+📊 Mod Analytics
+
+Track downloads per mod (daily/weekly/monthly).
+
+Charts for trends (backend logging required).
+
+Per-mod + per-user dashboards.
+
+💸 Monetization & Community
+
+Optional ad zones (already scaffolded in download page).
+
+“Support this modder” links (Ko-fi/Patreon/etc.) on profiles + mod cards.
+
+Site-wide donations or premium uploader slots.
+
+Badges/perks:
+
+First 1000 accounts → special badge.
+
+First 1000 uploaders → “founding modder” badge.
+
+🌍 SEO & Growth
+
+SEO meta tags for every mod page (title/description).
+
+Generate sitemap.xml automatically.
+
+Highlight niche/abandoned games (Wildermyth, Kenshi, Enderal, etc.) to capture small communities.
+
+Seeding strategy:
+
+Upload 10+ good mods with metadata.
+
+Fake activity/profiles to avoid “empty site” look.
+
+Outreach on Reddit/Discord.
+
+DM modders on Nexus/GitHub/Discord.
+
+Incentivize with founding perks.
+
+Track what gets clicks/downloads → iterate.
+
+🔒 Security & Reliability
+
+Input sanitization: keep using bleach on form data, sanitize filenames with secure_filename().
+
+Ownership checks: ensure only uploader/admin can edit/delete mods, comments, etc.
+
+OAuth spoofing: when enabling OAuth, verify tokens server-side (/tokeninfo or JWT).
+
+File endpoint safety: keep secure_filename(), Jinja autoescape, and serve only from the mods bucket/dir.
+
+ClamAV: upgrade RAM (2–4 GB minimum) so ClamAV can actually scan big files reliably.
+
+Keep DB and uploads locked down with least privilege.
+
+⚡ Infrastructure Scaling
+
+Current dev: 1 vCPU / 1 GB → fine for coding.
+
+Live launch baseline: 2 vCPU / 4 GB RAM (production-ready, not overkill).
+
+Growth path:
+
+4 vCPU / 8 GB if traffic spikes.
+
+Separate DB onto managed DO instance.
+
+Eventually load balancer + multiple app droplets.

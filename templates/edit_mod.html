@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Edit Mod - LeafMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body class="upload-body">
+  <div class="upload-container">
+    <h2>Edit Mod</h2>
+
+    <form method="POST" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <label for="mod_name">Mod Name:</label>
+      <input type="text" id="mod_name" name="mod_name" value="{{ mod.title or '' }}" required>
+
+      <label for="version">Version:</label>
+      <input type="text" id="version" name="version" value="{{ mod.version }}">
+
+      <label for="description">Description:</label>
+      <textarea id="description" name="description" rows="4" required>{{ mod.description or '' }}</textarea>
+
+      <label for="tags">Tags:</label>
+      <input type="text" id="tags" name="tags" value="{{ mod.tags or '' }}">
+
+      <label for="dependencies">Dependencies:</label>
+      <textarea id="dependencies" name="dependencies" rows="2">{{ mod.dependencies or '' }}</textarea>
+
+      <label for="thumbnail">Thumbnail (leave empty to keep current):</label>
+      <input type="file" id="thumbnail" name="thumbnail" accept="image/*">
+
+      <label for="mod_file">Mod File (.zip) (leave empty to keep current):</label>
+      <input type="file" id="mod_file" name="mod_file" accept=".zip">
+
+      <button type="submit" class="upload-btn">Save Changes</button>
+    </form>
+
+  </div>
+</body>
+</html>

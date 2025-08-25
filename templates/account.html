@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Your Account - LeafMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+</head>
+<body>
+<header>
+  <div class="container header-container">
+    <div class="logo">
+      <a href="{{ url_for('home') }}">
+        <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+      </a>
+    </div>
+    <nav>
+      <ul>
+        <li><a href="{{ url_for('upload') }}">Upload</a></li>
+        {% if current_user.is_authenticated %}
+        <li><a href="{{ url_for('logout') }}">Logout</a></li>
+        {% else %}
+        <li><a href="{{ url_for('login') }}">Login</a></li>
+        {% endif %}
+        {% if current_user.is_admin %}
+        <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="account-main">
+  <div class="dashboard-box" style="min-height: 600px;">
+    <h2 class="dashboard-title">Account Details</h2>
+    <div class="dashboard-grid">
+      <div class="info-label">Username</div>
+      <div class="info-value">{{ user.username }}</div>
+
+      <div class="info-label">Email</div>
+      <div class="info-value">{{ user.email }}</div>
+
+      <div class="info-label">Uploads</div>
+      <div class="info-value">{{ upload_count }}</div>
+
+      <div class="info-label">Total Downloads</div>
+      <div class="info-value">{{ download_total }}</div>
+    </div>
+
+    <div class="btn-area" style="margin-bottom: 30px;">
+      <a href="{{ url_for('change_password') }}" class="btn-password">Change Password</a>
+    </div>
+
+    {% if user_has_mods %}
+      <h2 class="dashboard-title support-heading">Modder Support Links</h2>
+      <div class="support-section">
+        <details class="support-dropdown">
+          <summary>Ko-fi<span class="caret">▼</span></summary>
+          <form method="POST" action="{{ url_for('set_kofi_link') }}" class="support-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="url" name="kofi_link"
+                  placeholder="https://ko-fi.com/yourname"
+                  value="{{ current_user.kofi_link or '' }}" required>
+            <button type="submit">Save</button>
+          </form>
+        </details>
+
+        <details class="support-dropdown">
+          <summary>Patreon<span class="caret">▼</span></summary>
+          <form method="POST" action="{{ url_for('set_patreon_link') }}" class="support-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="url" name="patreon_link"
+                  placeholder="https://patreon.com/yourname"
+                  value="{{ current_user.patreon_link or '' }}" required>
+            <button type="submit">Save</button>
+          </form>
+        </details>
+
+        <details class="support-dropdown">
+          <summary>PayPal<span class="caret">▼</span></summary>
+          <form method="POST" action="{{ url_for('set_paypal_link') }}" class="support-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="url" name="paypal_link"
+                  placeholder="https://paypal.me/yourname"
+                  value="{{ current_user.paypal_link or '' }}" required>
+            <button type="submit">Save</button>
+          </form>
+        </details>
+      </div>
+    {% else %}
+      <p class="note">Upload at least one mod to enable support links.</p>
+    {% endif %}
+  </div>
+
+  {% if user_mods %}
+  <h2 class="dashboard-title support-heading" style="margin-top: 30px;">Your Uploads</h2>
+  <div class="mod-container">
+    {% for mod in user_mods %}
+    <div class="mod-card-wrapper">
+      <div class="mod-card">
+        <a href="{{ url_for('mod_page', mod_id=mod.id) }}">
+          {% if mod.thumbnail_url %}
+          <img loading="lazy" src="{{ mod.thumbnail_url }}" alt="Thumbnail"
+                class="mod-thumbnail">
+          {% else %}
+          <div class="mod-thumbnail mod-thumb-placeholder">No image</div>
+          {% endif %}
+        </a>
+        <div class="mod-footer">
+          <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-title">{{ mod.title }}</a>
+          <div class="mod-bottom-row">
+            <div class="mod-description {% if mod.description|length > 60 %}fade-out{% endif %}">
+              {{ mod.description or "No description provided." }}
+            </div>
+            <div class="mod-card-right">
+              <div class="download-badge inline">{{ mod.downloads or 0 }}⬇</div>
+              <div class="mod-edit-btn-wrapper">
+                <a href="{{ url_for('edit_mod', mod_id=mod.id) }}" class="mod-edit-btn">Edit</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>You haven't uploaded any mods yet.</p>
+  {% endif %}
+</main>
+
+<footer>
+  <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and
+    used for identification purposes only. All rights reserved.</p>
+</footer>
+</body>
+</html>

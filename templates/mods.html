@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{{ game.name }} Mods - LeafMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+</head>
+<body>
+<header>
+  <div class="container header-container">
+    <div class="logo">
+      <a href="{{ url_for('home') }}">
+        <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+      </a>
+    </div>
+    <nav>
+        <ul>
+            <li><a href="{{ url_for('upload') }}">Upload</a></li>
+            {% if current_user.is_authenticated %}
+            <li><a href="{{ url_for('account') }}">Account</a></li>
+            {% else %}
+            <li><a href="{{ url_for('login') }}">Login</a></li>
+            {% endif %}
+            {% if current_user.is_admin %}
+                <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+</div>
+</header>
+
+<main>
+  <h1>{{ game.name }} Mods</h1>
+  {% if mods %}
+  <div class="mod-container">
+    {% for mod in mods %}
+    <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
+      {% if mod.thumbnail_url %}
+      <img loading="lazy"
+          src="{{ mod.thumbnail_url if mod.thumbnail_url else url_for('static', filename='img/placeholder-thumb.webp') }}"
+          alt="Thumbnail"
+          class="mod-thumbnail">
+      {% else %}
+        <div class="mod-thumbnail mod-thumb-placeholder">No image</div>
+      {% endif %}
+
+      {% set desc = mod.description.strip() if mod.description else "" %}
+
+      <div class="mod-footer">
+        <div class="mod-title">{{ mod.title }}</div>
+        <div class="mod-bottom-row">
+          <div class="mod-description {% if desc|length > 60 %}fade-out{% endif %}">
+            {{ desc or "No description provided." }}
+          </div>
+          <div class="download-badge inline">{{ mod.downloads or 0 }}⬇</div>
+        </div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p style="text-align:center; color:white;">No mods available for {{ game.name }} yet.</p>
+  {% endif %}
+</main>
+
+<footer>
+  <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
+</footer>
+</body>
+</html>
