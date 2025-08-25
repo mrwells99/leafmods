@@ -104,9 +104,6 @@ from flask_wtf.csrf import CSRFError
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
-    if getattr(request, "_disable_csrf", False):
-        # bypass CSRF only on login/register
-        return None
     app.logger.warning(f"❌ CSRF failed: {e.description}")
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
     return redirect(request.referrer or url_for("home"))
@@ -138,7 +135,7 @@ def post_comment(mod_id):
 def skip_csrf_for_public_routes():
     if request.endpoint in ("login", "register"):
         # tell Flask-WTF to skip CSRF for this request
-        setattr(request, "_disable_csrf", True)
+        request.csrf_processing_exempt = True
 
 # Backblaze B2 env
 info = InMemoryAccountInfo()
