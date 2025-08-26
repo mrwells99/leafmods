@@ -103,11 +103,11 @@ DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
 
-# After creating csrf = CSRFProtect(app), add this:
-@app.before_request  
-def exempt_csrf():
-    if request.endpoint in ['login', 'register']:
-        csrf._exempt_views.add(request.endpoint)
+# # After creating csrf = CSRFProtect(app), add this:
+# @app.before_request  
+# def exempt_csrf():
+#     if request.endpoint in ['login', 'register']:
+#         csrf._exempt_views.add(request.endpoint)
 
 # @app.errorhandler(CSRFError)
 # def handle_csrf_error(e):
