@@ -35,6 +35,7 @@ import datetime as dt
 from email.message import EmailMessage
 from pathlib import Path
 from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import exempt
 from jinja2 import TemplateNotFound
 from flask_wtf.csrf import CSRFError
 from flask import current_app
@@ -567,6 +568,7 @@ def game_images(filename):
 
 # -------- Login / Register (with pending verification) --------
 @app.route("/login", methods=["GET", "POST"])
+@exempt
 @limiter.limit("10 per minute")
 def login():
     next_page = request.form.get("next") or request.args.get("next") or url_for("account")
@@ -613,6 +615,7 @@ def login():
     return render_template("login.html", error=error)
 
 @app.route("/register", methods=["GET", "POST"])
+@exempt
 def register():
     if request.method == "POST":
         username = request.form["username"].strip()
@@ -1651,21 +1654,6 @@ def set_paypal_link():
 
 # register blueprint first
 app.register_blueprint(verify_bp)
-
-# Exempt the FINAL registered view functions by endpoint name (works with wrappers)
-EXEMPT_ENDPOINTS = [
-    'login',
-    'register',
-    'verify_bp.resend_pending',  # note the blueprint prefix
-]
-
-for ep in EXEMPT_ENDPOINTS:
-    vf = app.view_functions.get(ep)
-    if vf:
-        csrf.exempt(vf)
-        app.logger.info(f'CSRF exempted: {ep}')
-    else:
-        app.logger.warning(f'CSRF NOT exempted (endpoint not found): {ep}')
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
