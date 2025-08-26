@@ -90,7 +90,6 @@ app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.config["WTF_CSRF_METHODS"] = ["POST", "PUT", "PATCH", "DELETE"]
 csrf = CSRFProtect(app)
 
-
 # Cache-busting stamp
 app.config["BUILD_VERSION"] = str(int(time.time()))
 
@@ -1632,6 +1631,10 @@ def set_paypal_link():
     conn.commit(); conn.close()
     flash("PayPal link updated!", "success")
     return redirect(url_for('account'))
+
+csrf.exempt(login)
+csrf.exempt(register)
+csrf.exempt(resend_pending)  # POST in your verify blueprint
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
