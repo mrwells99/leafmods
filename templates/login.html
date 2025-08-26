@@ -19,6 +19,7 @@
                 <p class="error-msg">{{ error }}</p>
             {% endif %}
             <form action="{{ url_for('login') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
 
             <label>Email or Username</label>
@@ -51,6 +52,7 @@
 
             <!-- Register form -->
             <form action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <label>Username</label>
             <input type="text" name="username" required>
