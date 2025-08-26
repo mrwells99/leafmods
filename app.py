@@ -35,7 +35,6 @@ import datetime as dt
 from email.message import EmailMessage
 from pathlib import Path
 from flask_wtf.csrf import CSRFProtect
-from flask_wtf.csrf import exempt
 from jinja2 import TemplateNotFound
 from flask_wtf.csrf import CSRFError
 from flask import current_app
@@ -103,6 +102,12 @@ DB_PASS = os.getenv("DB_PASS")
 DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
+
+# After creating csrf = CSRFProtect(app), add this:
+@app.before_request  
+def exempt_csrf():
+    if request.endpoint in ['login', 'register']:
+        csrf._exempt_views.add(request.endpoint)
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
@@ -568,7 +573,6 @@ def game_images(filename):
 
 # -------- Login / Register (with pending verification) --------
 @app.route("/login", methods=["GET", "POST"])
-@exempt
 @limiter.limit("10 per minute")
 def login():
     next_page = request.form.get("next") or request.args.get("next") or url_for("account")
@@ -615,7 +619,6 @@ def login():
     return render_template("login.html", error=error)
 
 @app.route("/register", methods=["GET", "POST"])
-@exempt
 def register():
     if request.method == "POST":
         username = request.form["username"].strip()
