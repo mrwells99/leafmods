@@ -90,7 +90,7 @@ limiter.init_app(app)
 app.config["WTF_CSRF_ENABLED"] = True
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.config["WTF_CSRF_METHODS"] = ["POST", "PUT", "PATCH", "DELETE"]
-# csrf = CSRFProtect(app)
+csrf = CSRFProtect(app)
 
 # Cache-busting stamp
 app.config["BUILD_VERSION"] = str(int(time.time()))
@@ -103,21 +103,15 @@ DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
 
-# # After creating csrf = CSRFProtect(app), add this:
-# @app.before_request  
-# def exempt_csrf():
-#     if request.endpoint in ['login', 'register']:
-#         csrf._exempt_views.add(request.endpoint)
-
-# @app.errorhandler(CSRFError)
-# def handle_csrf_error(e):
-#     app.logger.warning(
-#         f"❌ CSRF failed: {e.description} | method={request.method} "
-#         f"path={request.path} endpoint={request.endpoint} "
-#         f"form_keys={list(request.form.keys())}"
-#     )
-#     flash("Security check failed (CSRF). Refresh and try again.", "danger")
-#     return redirect(request.referrer or url_for("home"))
+@app.errorhandler(CSRFError)
+def handle_csrf_error(e):
+    app.logger.warning(
+        f"❌ CSRF failed: {e.description} | method={request.method} "
+        f"path={request.path} endpoint={request.endpoint} "
+        f"form_keys={list(request.form.keys())}"
+    )
+    flash("Security check failed (CSRF). Refresh and try again.", "danger")
+    return redirect(request.referrer or url_for("home"))
 
 def get_db_connection():
     return mysql.connector.connect(
