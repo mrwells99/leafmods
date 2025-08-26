@@ -599,11 +599,7 @@ def login():
         if not recaptcha_token or not verification_result:
             error = "reCAPTCHA verification failed. Try again."
             return render_template("login.html", error=error)
-
-        if not recaptcha_token or not verify_recaptcha(recaptcha_token):
-            error = "reCAPTCHA verification failed. Try again."
-            return render_template("login.html", error=error)
-
+            
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(

@@ -81,37 +81,22 @@
 </div>
 
 <!-- ✅ Script to inject token into either form -->
+<script src="https://www.google.com/recaptcha/api.js?render={{ RECAPTCHA_SITE_KEY }}"></script>
 <script>
-document.querySelectorAll("form").forEach(form => {
-    form.addEventListener("submit", function (e) {
-        console.log("Form submitted");
-        
-        // Look for the reCAPTCHA response element
-        const recaptchaElement = document.querySelector("[name='g-recaptcha-response']");
-        console.log("reCAPTCHA element found:", recaptchaElement);
-        
-        const token = recaptchaElement?.value;
-        console.log("Token value:", token);
-        console.log("Token length:", token?.length);
-        
-        if (!token || token.trim() === '') {
-            e.preventDefault();
-            alert("Please complete the CAPTCHA before submitting.");
-            return;
-        }
-        
-        // Add token to form if not already present
-        if (!form.querySelector("input[name='g-recaptcha-response']")) {
-            const hidden = document.createElement("input");
-            hidden.type = "hidden";
-            hidden.name = "g-recaptcha-response";
-            hidden.value = token;
-            form.appendChild(hidden);
-            console.log("Added hidden token to form");
-        }
-    });
+const form = document.getElementById('login-form');
+form.addEventListener('submit', async (e) => {
+  if (form.dataset.submitted === "1") { e.preventDefault(); return; } // block double
+  e.preventDefault();
+  document.getElementById('login-btn').disabled = true;
+  try {
+    const token = await grecaptcha.execute('{{ RECAPTCHA_SITE_KEY }}', {action: 'login'});
+    form.querySelector('input[name="g-recaptcha-response"]').value = token;
+    form.dataset.submitted = "1";
+    form.submit();
+  } catch {
+    document.getElementById('login-btn').disabled = false;
+  }
 });
 </script>
-
 </body>
 </html>
