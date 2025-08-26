@@ -59,7 +59,7 @@ app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
-RECAPTCHA_SITE_KEY = os.etenv("RECAPTCHA_SITE_KEY", "")
+RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
 RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
 
