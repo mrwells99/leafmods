@@ -265,12 +265,17 @@ def verify_recaptcha(token):
         print("DEBUG: No reCAPTCHA token submitted")
         return False
     
-    print(f"DEBUG: About to verify token with Google, secret key present: {bool(RECAPTCHA_SECRET_KEY)}")
+    print(f"DEBUG: Full token: {repr(token)}")  # This will show any hidden characters
+    print(f"DEBUG: Token starts with: {token[:20]}")
+    print(f"DEBUG: Token ends with: {token[-20:]}")
     
     try:
+        payload = {"secret": RECAPTCHA_SECRET_KEY, "response": token}
+        print(f"DEBUG: Sending payload: secret={RECAPTCHA_SECRET_KEY[:10]}..., response={token[:20]}...")
+        
         r = requests.post(
             "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": RECAPTCHA_SECRET_KEY, "response": token},
+            data=payload,
             timeout=10,
         )
         result = r.json()
@@ -279,7 +284,7 @@ def verify_recaptcha(token):
     except Exception as e:
         print(f"DEBUG: reCAPTCHA error: {e}")
         return False
-        
+
 def mask_email(email):
     try:
         name, domain = email.split("@", 1)
