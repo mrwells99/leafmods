@@ -262,8 +262,11 @@ def is_strong_password(pw):
 
 def verify_recaptcha(token):
     if not token:
-        current_app.logger.warning("⚠️ No reCAPTCHA token submitted")
+        print("DEBUG: No reCAPTCHA token submitted")
         return False
+    
+    print(f"DEBUG: About to verify token with Google, secret key present: {bool(RECAPTCHA_SECRET_KEY)}")
+    
     try:
         r = requests.post(
             "https://www.google.com/recaptcha/api/siteverify",
@@ -271,12 +274,12 @@ def verify_recaptcha(token):
             timeout=10,
         )
         result = r.json()
-        current_app.logger.info(f"🔎 reCAPTCHA verify response: {result}")
+        print(f"DEBUG: Google API response: {result}")
         return result.get("success", False)
     except Exception as e:
-        current_app.logger.error(f"❌ reCAPTCHA error: {e}")
+        print(f"DEBUG: reCAPTCHA error: {e}")
         return False
-
+        
 def mask_email(email):
     try:
         name, domain = email.split("@", 1)
@@ -567,6 +570,17 @@ def login():
         email_or_username = request.form["email"]
         password = request.form["password"]
         recaptcha_token = request.form.get("g-recaptcha-response")
+
+         # Add debugging
+        print(f"DEBUG: reCAPTCHA token received: {recaptcha_token[:50] if recaptcha_token else 'None'}...")
+        print(f"DEBUG: Token length: {len(recaptcha_token) if recaptcha_token else 0}")
+        
+        verification_result = verify_recaptcha(recaptcha_token)
+        print(f"DEBUG: Verification result: {verification_result}")
+
+        if not recaptcha_token or not verification_result:
+            error = "reCAPTCHA verification failed. Try again."
+            return render_template("login.html", error=error)
 
         if not recaptcha_token or not verify_recaptcha(recaptcha_token):
             error = "reCAPTCHA verification failed. Try again."
