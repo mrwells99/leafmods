@@ -84,8 +84,15 @@
 <script>
 document.querySelectorAll("form").forEach(form => {
     form.addEventListener("submit", function (e) {
-        // Find reCAPTCHA within this specific form
-        const token = form.querySelector("[name='g-recaptcha-response']")?.value;
+        console.log("Form submitted");
+        
+        // Look for the reCAPTCHA response element
+        const recaptchaElement = document.querySelector("[name='g-recaptcha-response']");
+        console.log("reCAPTCHA element found:", recaptchaElement);
+        
+        const token = recaptchaElement?.value;
+        console.log("Token value:", token);
+        console.log("Token length:", token?.length);
         
         if (!token || token.trim() === '') {
             e.preventDefault();
@@ -93,7 +100,15 @@ document.querySelectorAll("form").forEach(form => {
             return;
         }
         
-        console.log("reCAPTCHA token found:", token.substring(0, 20) + "...");
+        // Add token to form if not already present
+        if (!form.querySelector("input[name='g-recaptcha-response']")) {
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = "g-recaptcha-response";
+            hidden.value = token;
+            form.appendChild(hidden);
+            console.log("Added hidden token to form");
+        }
     });
 });
 </script>
