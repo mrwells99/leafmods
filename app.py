@@ -201,7 +201,7 @@ def verify_sent():
               {% else %}
                 <p>We sent you a verification link.</p>
               {% endif %}
-              <form method="post" action="{{ url_for('resend_pending') }}">
+              <form method="post" action="{{ url_for('verify_bp.resend_pending') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="email" name="email" placeholder="you@example.com" required style="padding:8px;width:70%">
                 <button style="padding:8px 14px;">Resend email</button>
