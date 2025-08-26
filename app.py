@@ -105,7 +105,8 @@ from flask_wtf.csrf import CSRFError
 def handle_csrf_error(e):
     app.logger.warning(
         f"❌ CSRF failed: {e.description} | method={request.method} "
-        f"path={request.path} endpoint={request.endpoint} form_keys={list(request.form.keys())}"
+        f"path={request.path} endpoint={request.endpoint} "
+        f"form_keys={list(request.form.keys())}"
     )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
     return redirect(request.referrer or url_for("home"))
