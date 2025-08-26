@@ -202,8 +202,6 @@ def post_comment(mod_id):
     flash("Comment posted!", "success")
     return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-app.logger.info(f"🧾 post_comment form keys={list(request.form.keys())}")
-
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
     return (
