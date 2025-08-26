@@ -578,6 +578,7 @@ def game_images(filename):
     return send_from_directory(os.path.join(app.static_folder, "img/games"), filename)
 
 # -------- Login / Register (with pending verification) --------
+@csrf.exempt
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("10 per minute")
 def login():
@@ -624,6 +625,7 @@ def login():
         error = "Invalid email or password."
     return render_template("login.html", error=error)
 
+@csrf.exempt
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
@@ -742,6 +744,7 @@ def register():
         return redirect(url_for("verify_bp.verify_sent", email=email))
     return render_template("login.html")
 
+@csrf.exempt
 @verify_bp.route("/resend-pending", methods=["POST"])
 @limiter.limit("3 per hour")
 def resend_pending():
