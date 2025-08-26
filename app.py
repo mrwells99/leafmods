@@ -138,15 +138,77 @@ def _log_posts():
 
 from flask_wtf.csrf import validate_csrf
 
+from flask import request, redirect, url_for, flash, jsonify
+from flask_login import login_required, current_user
+from flask_wtf.csrf import validate_csrf
+import bleach
+
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
+    # 1) CSRF
     try:
         validate_csrf(request.form.get("csrf_token"))
     except Exception as e:
         app.logger.error(f"🔎 CSRF debug (comment): {e}")
-        flash("Your session/token is invalid or expired. Refresh and try again.", "danger")
+        msg = "Your session/token is invalid or expired. Refresh and try again."
+        if _wants_json():
+            return jsonify({"ok": False, "error": msg}), 400
+        flash(msg, "danger")
         return redirect(url_for("mod_page", mod_id=mod_id))
+
+    # 2) Read + sanitize inputs
+    content = bleach.clean((request.form.get("content") or "").strip(),
+                           tags=[], attributes={}, strip=True)
+    parent_id = request.form.get("parent_id") or None
+    if not content:
+        msg = "Comment cannot be empty."
+        if _wants_json():
+            return jsonify({"ok": False, "error": msg}), 400
+        flash(msg, "warning")
+        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+    # 3) Insert into DB (adjust table/columns to your schema)
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO comments (mod_id, user_id, content, parent_id, created_at)
+            VALUES (%s, %s, %s, %s, NOW())
+            """,
+            (mod_id, current_user.id, content, parent_id)
+        )
+        conn.commit()
+    except Exception as e:
+        app.logger.exception("💥 Failed to insert comment")
+        msg = "Couldn't post comment. Try again."
+        if _wants_json():
+            return jsonify({"ok": False, "error": msg}), 500
+        flash(msg, "danger")
+        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+    finally:
+        try:
+            cur.close()
+            conn.close()
+        except Exception:
+            pass
+
+    # 4) Success response (always RETURN something)
+    if _wants_json():
+        return jsonify({"ok": True, "message": "Comment posted."}), 201
+    flash("Comment posted!", "success")
+    return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+
+def _wants_json():
+    # Treat fetch/XHR or JSON-preferring clients as API calls
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or request.is_json
+        or request.accept_mimetypes.best == "application/json"
+    )
+
     # ... original insert/commit ...
 
 # Backblaze B2 env
