@@ -30,7 +30,17 @@
     </nav>
 </div>
 </header>
-
+{% with msgs = get_flashed_messages(with_categories=True) %}
+  {% if msgs %}
+    <div class="flash-stack container" style="margin: 1rem auto;">
+      {% for category, msg in msgs %}
+        <div class="flash {{ category }}" style="padding:.6rem 1rem;border-radius:.5rem;margin:.4rem 0;background:#111;color:#fff;">
+          {{ msg }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
 <main>
   <h1>{{ game.name }} Mods</h1>
   {% if mods %}

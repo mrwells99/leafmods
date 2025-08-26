@@ -146,7 +146,8 @@ import bleach
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
-    # 1) CSRF
+    # Optional: rely on global CSRFProtect to raise CSRFError before we get here.
+    # If you want to keep manual validation, it's fine too:
     try:
         validate_csrf(request.form.get("csrf_token"))
     except Exception as e:
@@ -155,29 +156,32 @@ def post_comment(mod_id):
         if _wants_json():
             return jsonify({"ok": False, "error": msg}), 400
         flash(msg, "danger")
-        return redirect(url_for("mod_page", mod_id=mod_id))
-
-    # 2) Read + sanitize inputs
-    content = bleach.clean((request.form.get("content") or "").strip(),
-                           tags=[], attributes={}, strip=True)
-    parent_id = request.form.get("parent_id") or None
-    if not content:
-        msg = "Comment cannot be empty."
-        if _wants_json():
-            return jsonify({"ok": False, "error": msg}), 400
-        flash(msg, "warning")
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-    # 3) Insert into DB (adjust table/columns to your schema)
+    # 🔧 Read the ACTUAL field name from the form
+    raw = (request.form.get("comment") or request.form.get("content") or "").strip()
+    content = bleach.clean(raw, tags=[], attributes={}, strip=True)
+
+    # Optional: run your content filter
+    ok_clean, reason = is_comment_clean(content)
+    if not ok_clean:
+        if _wants_json():
+            return jsonify({"ok": False, "error": reason}), 400
+        flash(reason, "warning")
+        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+    parent_id = request.form.get("parent_id") or None
+
     try:
         conn = get_db_connection()
         cur = conn.cursor()
+        # 🔧 Use your actual table & column names
         cur.execute(
             """
-            INSERT INTO comments (mod_id, user_id, content, parent_id, created_at)
-            VALUES (%s, %s, %s, %s, NOW())
+            INSERT INTO mod_comments (mod_id, user_id, comment, parent_id, created_at, likes)
+            VALUES (%s, %s, %s, %s, NOW(), 0)
             """,
-            (mod_id, current_user.id, content, parent_id)
+            (mod_id, current_user.id, content, parent_id),
         )
         conn.commit()
     except Exception as e:
@@ -189,17 +193,16 @@ def post_comment(mod_id):
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
     finally:
         try:
-            cur.close()
-            conn.close()
+            cur.close(); conn.close()
         except Exception:
             pass
 
-    # 4) Success response (always RETURN something)
     if _wants_json():
         return jsonify({"ok": True, "message": "Comment posted."}), 201
     flash("Comment posted!", "success")
     return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
+app.logger.info(f"🧾 post_comment form keys={list(request.form.keys())}")
 
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
