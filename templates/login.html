@@ -84,14 +84,16 @@
 <script>
 document.querySelectorAll("form").forEach(form => {
     form.addEventListener("submit", function (e) {
+        // Find any reCAPTCHA response on the page
         const token = document.querySelector("[name='g-recaptcha-response']")?.value;
-
-        if (!token) {
+        
+        if (!token || token.trim() === '') {
             e.preventDefault();
             alert("Please complete the CAPTCHA before submitting.");
             return;
         }
-
+        
+        // Only add token if not already present
         if (!form.querySelector("input[name='g-recaptcha-response']")) {
             const hidden = document.createElement("input");
             hidden.type = "hidden";
