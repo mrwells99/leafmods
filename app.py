@@ -101,8 +101,6 @@ DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
 
-from flask_wtf.csrf import CSRFError
-
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
     app.logger.warning(
@@ -110,6 +108,8 @@ def handle_csrf_error(e):
         f"path={request.path} endpoint={request.endpoint} form_keys={list(request.form.keys())}"
     )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
+    return redirect(request.referrer or url_for("home"))
+
     return redirect(request.referrer or url_for("home"))
 
 def get_db_connection():
@@ -1631,13 +1631,23 @@ def set_paypal_link():
     flash("PayPal link updated!", "success")
     return redirect(url_for('account'))
 
-csrf.exempt(login)
-csrf.exempt(register)
-csrf.exempt(resend_pending)  # POST in your verify blueprint
+# register blueprint first
+app.register_blueprint(verify_bp)
 
-# --- CSRF exemptions for public auth endpoints ---
-for view in (login, register, resend_pending):
-    csrf.exempt(view)
+# Exempt the FINAL registered view functions by endpoint name (works with wrappers)
+EXEMPT_ENDPOINTS = [
+    'login',
+    'register',
+    'verify_bp.resend_pending',  # note the blueprint prefix
+]
+
+for ep in EXEMPT_ENDPOINTS:
+    vf = app.view_functions.get(ep)
+    if vf:
+        csrf.exempt(vf)
+        app.logger.info(f'CSRF exempted: {ep}')
+    else:
+        app.logger.warning(f'CSRF NOT exempted (endpoint not found): {ep}')
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
