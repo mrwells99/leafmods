@@ -103,10 +103,6 @@ DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
 
-def exempt_from_csrf(f):
-    if not hasattr(f, '_csrf_exempt'):
-        f._csrf_exempt = True
-    return f
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
         # Check if the view is exempt
@@ -575,7 +571,6 @@ def game_images(filename):
 # -------- Login / Register (with pending verification) --------
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("10 per minute")
-@exempt_from_csrf
 def login():
     next_page = request.form.get("next") or request.args.get("next") or url_for("account")
     error = None
@@ -621,7 +616,6 @@ def login():
     return render_template("login.html", error=error)
 
 @app.route("/register", methods=["GET", "POST"])
-@exempt_from_csrf
 def register():
     if request.method == "POST":
         username = request.form["username"].strip()
