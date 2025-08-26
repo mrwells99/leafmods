@@ -101,9 +101,14 @@ DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
 
+from flask_wtf.csrf import CSRFError
+
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
-    app.logger.warning(f"❌ CSRF failed: {e.description}")
+    app.logger.warning(
+        f"❌ CSRF failed: {e.description} | method={request.method} "
+        f"path={request.path} endpoint={request.endpoint} form_keys={list(request.form.keys())}"
+    )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
     return redirect(request.referrer or url_for("home"))
 
@@ -129,12 +134,6 @@ def post_comment(mod_id):
         flash("Your session/token is invalid or expired. Refresh and try again.", "danger")
         return redirect(url_for("mod_page", mod_id=mod_id))
     # ... original insert/commit ...
-
-@app.before_request
-def skip_csrf_for_public_routes():
-    if request.endpoint in ("login", "register"):
-        # tell Flask-WTF to skip CSRF for this request
-        request.csrf_processing_exempt = True
 
 # Backblaze B2 env
 info = InMemoryAccountInfo()
@@ -1635,6 +1634,10 @@ def set_paypal_link():
 csrf.exempt(login)
 csrf.exempt(register)
 csrf.exempt(resend_pending)  # POST in your verify blueprint
+
+# --- CSRF exemptions for public auth endpoints ---
+for view in (login, register, resend_pending):
+    csrf.exempt(view)
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
