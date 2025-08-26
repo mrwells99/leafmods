@@ -36,6 +36,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from flask_wtf.csrf import CSRFProtect
 from jinja2 import TemplateNotFound
+from flask_wtf.csrf import CSRFError
 from flask import current_app
 import logging, smtplib, ssl
 # ---------------------------
@@ -90,21 +91,6 @@ app.config["WTF_CSRF_ENABLED"] = True
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.config["WTF_CSRF_METHODS"] = ["POST", "PUT", "PATCH", "DELETE"]
 csrf = CSRFProtect(app)
-
-# Exempt the FINAL registered view functions by endpoint name (works with wrappers)
-EXEMPT_ENDPOINTS = [
-    'login',
-    'register',
-    'verify_bp.resend_pending',  # note the blueprint prefix
-]
-
-for ep in EXEMPT_ENDPOINTS:
-    vf = app.view_functions.get(ep)
-    if vf:
-        csrf.exempt(vf)
-        app.logger.info(f'CSRF exempted: {ep}')
-    else:
-        app.logger.warning(f'CSRF NOT exempted (endpoint not found): {ep}')
 
 # Cache-busting stamp
 app.config["BUILD_VERSION"] = str(int(time.time()))
@@ -1665,6 +1651,21 @@ def set_paypal_link():
 
 # register blueprint first
 app.register_blueprint(verify_bp)
+
+# Exempt the FINAL registered view functions by endpoint name (works with wrappers)
+EXEMPT_ENDPOINTS = [
+    'login',
+    'register',
+    'verify_bp.resend_pending',  # note the blueprint prefix
+]
+
+for ep in EXEMPT_ENDPOINTS:
+    vf = app.view_functions.get(ep)
+    if vf:
+        csrf.exempt(vf)
+        app.logger.info(f'CSRF exempted: {ep}')
+    else:
+        app.logger.warning(f'CSRF NOT exempted (endpoint not found): {ep}')
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
