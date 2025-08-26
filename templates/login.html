@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
+
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Login - LeafMods</title>
@@ -81,30 +83,35 @@
             <h2>Register for KushMods</h2>
             <p>Join to upload and explore mods!</p>
 
-            {% with messages = get_flashed_messages(with_categories=true) %}
-                {% if messages %}
-                    {% for category, message in messages %}
-                        <p class="error-msg">{{ message }}</p>
-                    {% endfor %}
-                {% endif %}
-            {% endwith %}
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}{% for category, message in messages %}
+          <p class="error-msg">{{ message }}</p>
+        {% endfor %}{% endif %}
+      {% endwith %}
 
 
-            <form class="form2" action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+      <form id="register-form" action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-            <label>Username</label>
-            <input type="text" name="username" required>
 
-            <label>Email</label>
-            <input type="email" name="email" required>
 
-            <label>Password</label>
-            <input type="password" id="password" name="password" required>
+        <label>Username</label>
+        <input type="text" name="username" required>
 
-            <label>Confirm Password</label>
-            <input type="password" id="confirm_password" name="confirm_password" required>
+        <label>Email</label>
+        <input type="email" name="email" required>
 
-            <p id="password_error" class="error-msg" style="display: none;">Passwords do not match.</p>
+        <label>Password</label>
+        <input type="password" id="password" name="password" required>
+
+        <label>Confirm Password</label>
+        <input type="password" id="confirm_password" name="confirm_password" required>
+
+        <!-- v2 widget INSIDE the form -->
+   <!--   
+  <div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
+
 
             <button type="submit" class="auth-btn">Register</button>
             </form>
@@ -122,27 +129,39 @@
 
 
 <!-- ✅ Script to inject token into either form -->
+
 <script>
-document.querySelectorAll("form").forEach(form => {
-    form.addEventListener("submit", function (e) {
-        const token = document.querySelector("[name='g-recaptcha-response']")?.value;
+  // Shared helper for both forms: ensure token present + prevent double submit
+  function guardForm(formId, buttonId) {
+    const form = document.getElementById(formId);
+    const btn  = document.getElementById(buttonId);
+    if (!form) return;
 
-        if (!token) {
-            e.preventDefault();
-            alert("Please complete the CAPTCHA before submitting.");
-            return;
-        }
+    form.addEventListener('submit', function (e) {
+      const tokenField =
+        form.querySelector('textarea[name="g-recaptcha-response"], input[name="g-recaptcha-response"]');
 
-        if (!form.querySelector("input[name='g-recaptcha-response']")) {
-            const hidden = document.createElement("input");
-            hidden.type = "hidden";
-            hidden.name = "g-recaptcha-response";
-            hidden.value = token;
-            form.appendChild(hidden);
-        }
+      if (!tokenField || !tokenField.value) {
+        e.preventDefault();
+        try { grecaptcha.reset(); } catch (_) {}
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        setTimeout(() => { btn.disabled = false; btn.removeAttribute('aria-busy'); }, 5000);
+      }
     });
-});
-</script>
+  }
 
+  document.addEventListener('DOMContentLoaded', function () {
+    guardForm('login-form', 'login-btn');
+    guardForm('register-form', 'register-btn');
+
+    // If the page shows an error, refresh the widget so the user gets a fresh token
+    {% if error %} try { grecaptcha.reset(); } catch (_) {} {% endif %}
+  });
+</script>
 </body>
 </html>

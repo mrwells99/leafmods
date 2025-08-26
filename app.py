@@ -37,6 +37,8 @@ from pathlib import Path
 from flask_wtf.csrf import CSRFProtect
 from jinja2 import TemplateNotFound
 from flask_wtf.csrf import CSRFError
+from flask import current_app
+import logging, smtplib, ssl
 # ---------------------------
 # Env & App Setup
 # ---------------------------
@@ -51,12 +53,13 @@ app = Flask(
     static_folder=os.path.join(BASE_DIR, "static"),
 )
 app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
-app.config["SESSION_COOKIE_SECURE"] = True  # via your env toggle
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_DOMAIN"] = ".leafmods.com"
+# app.config["SESSION_COOKIE_SECURE"] = True  # via your env toggle
+# app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# app.config["SESSION_COOKIE_DOMAIN"] = ".leafmods.com"
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
+RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
 RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
 
@@ -90,7 +93,6 @@ app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.config["WTF_CSRF_METHODS"] = ["POST", "PUT", "PATCH", "DELETE"]
 csrf = CSRFProtect(app)
 
-
 # Cache-busting stamp
 app.config["BUILD_VERSION"] = str(int(time.time()))
 
@@ -102,11 +104,24 @@ DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
 
+@app.before_request
+def _debug_auth_cookies():
+    if request.endpoint in {"login", "register"} and request.method in {"GET","POST"}:
+        app.logger.info(
+            f"🍪 session cookie present? {'session' in request.cookies} "
+            f"scheme={request.scheme} host={request.host} "
+            f"SESSION_COOKIE_DOMAIN={app.config.get('SESSION_COOKIE_DOMAIN')}"
+        )
+
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
-    app.logger.warning(f"❌ CSRF failed: {e.description}")
+    app.logger.warning(
+        f"❌ CSRF failed: {e.description} | method={request.method} "
+        f"path={request.path} endpoint={request.endpoint} "
+        f"form_keys={list(request.form.keys())}"
+    )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
-    return redirect(request.referrer or url_for("home"))
+    return redirect(request.referrer or url_for("home")), 303
 
 def get_db_connection():
     return mysql.connector.connect(
@@ -116,26 +131,86 @@ def get_db_connection():
 @app.before_request
 def _log_posts():
     if request.method != "GET":
-        app.logger.info(f"➡️ {request.method} {request.path} auth={getattr(current_user,'is_authenticated',False)}")
+        app.logger.info(
+            f"➡️ {request.method} {request.path} endpoint={request.endpoint} "
+            f"auth={getattr(current_user,'is_authenticated',False)}"
+        )
 
 from flask_wtf.csrf import validate_csrf
+
+from flask import request, redirect, url_for, flash, jsonify
+from flask_login import login_required, current_user
+from flask_wtf.csrf import validate_csrf
+import bleach
 
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
+    # Optional: rely on global CSRFProtect to raise CSRFError before we get here.
+    # If you want to keep manual validation, it's fine too:
     try:
         validate_csrf(request.form.get("csrf_token"))
     except Exception as e:
         app.logger.error(f"🔎 CSRF debug (comment): {e}")
-        flash("Your session/token is invalid or expired. Refresh and try again.", "danger")
-        return redirect(url_for("mod_page", mod_id=mod_id))
-    # ... original insert/commit ...
+        msg = "Your session/token is invalid or expired. Refresh and try again."
+        if _wants_json():
+            return jsonify({"ok": False, "error": msg}), 400
+        flash(msg, "danger")
+        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-@app.before_request
-def skip_csrf_for_public_routes():
-    if request.endpoint in ("login", "register"):
-        # tell Flask-WTF to skip CSRF for this request
-        request.csrf_processing_exempt = True
+    # 🔧 Read the ACTUAL field name from the form
+    raw = (request.form.get("comment") or request.form.get("content") or "").strip()
+    content = bleach.clean(raw, tags=[], attributes={}, strip=True)
+
+    # Optional: run your content filter
+    ok_clean, reason = is_comment_clean(content)
+    if not ok_clean:
+        if _wants_json():
+            return jsonify({"ok": False, "error": reason}), 400
+        flash(reason, "warning")
+        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+    parent_id = request.form.get("parent_id") or None
+
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        # 🔧 Use your actual table & column names
+        cur.execute(
+            """
+            INSERT INTO mod_comments (mod_id, user_id, comment, parent_id, created_at, likes)
+            VALUES (%s, %s, %s, %s, NOW(), 0)
+            """,
+            (mod_id, current_user.id, content, parent_id),
+        )
+        conn.commit()
+    except Exception as e:
+        app.logger.exception("💥 Failed to insert comment")
+        msg = "Couldn't post comment. Try again."
+        if _wants_json():
+            return jsonify({"ok": False, "error": msg}), 500
+        flash(msg, "danger")
+        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+    finally:
+        try:
+            cur.close(); conn.close()
+        except Exception:
+            pass
+
+    if _wants_json():
+        return jsonify({"ok": True, "message": "Comment posted."}), 201
+    flash("Comment posted!", "success")
+    return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+def _wants_json():
+    # Treat fetch/XHR or JSON-preferring clients as API calls
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or request.is_json
+        or request.accept_mimetypes.best == "application/json"
+    )
+
+    # ... original insert/commit ...
 
 # Backblaze B2 env
 info = InMemoryAccountInfo()
@@ -205,7 +280,7 @@ def verify_sent():
               {% else %}
                 <p>We sent you a verification link.</p>
               {% endif %}
-              <form method="post" action="{{ url_for('resend_pending') }}">
+              <form method="post" action="{{ url_for('verify_bp.resend_pending') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="email" name="email" placeholder="you@example.com" required style="padding:8px;width:70%">
                 <button style="padding:8px 14px;">Resend email</button>
@@ -249,6 +324,7 @@ def slugify(text: str) -> str:
 
 app.jinja_env.filters["slugify"] = slugify
 
+
 def is_strong_password(pw):
     return (
         len(pw) >= 8
@@ -257,21 +333,21 @@ def is_strong_password(pw):
         and re.search(r"[^\w\s]", pw)
     )
 
-def verify_recaptcha(token):
+def verify_recaptcha(token: str) -> bool:
     if not token:
-        current_app.logger.warning("⚠️ No reCAPTCHA token submitted")
         return False
     try:
         r = requests.post(
             "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": RECAPTCHA_SECRET_KEY, "response": token},
+            data={"secret": RECAPTCHA_SECRET_KEY.strip(), "response": token.strip()},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=10,
         )
         result = r.json()
-        current_app.logger.info(f"🔎 reCAPTCHA verify response: {result}")
-        return result.get("success", False)
+        print(f"DEBUG: Google API response: {result}")
+        return bool(result.get("success"))
     except Exception as e:
-        current_app.logger.error(f"❌ reCAPTCHA error: {e}")
+        print(f"DEBUG: reCAPTCHA error: {e}")
         return False
 
 def mask_email(email):
@@ -303,12 +379,6 @@ def ensure_unique_username(base):
 # Email helpers
 # ---------------------------
 # add near the top with other imports
-from flask import current_app
-import logging, smtplib, ssl
-
-# add to imports
-from flask import current_app
-import logging, smtplib, ssl
 
 def send_email_mailjet_api(to_addr: str, subject: str, html_body: str, text_body: str = None,
                           reply_to: str = "no.reply@leafmods.com") -> bool:
@@ -527,6 +597,10 @@ def inject_asset_url():
         return url_for("static", filename=path, v=v) if v else url_for("static", filename=path)
     return {"asset_url": asset_url}
 
+@app.context_processor
+def inject_keys():
+    return {"RECAPTCHA_SITE_KEY": RECAPTCHA_SITE_KEY}
+    
 _initialized = False
 @app.before_request
 def _startup_once():
@@ -563,6 +637,7 @@ def game_images(filename):
 # -------- Login / Register (with pending verification) --------
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("10 per minute")
+@csrf.exempt
 def login():
     next_page = request.form.get("next") or request.args.get("next") or url_for("account")
     error = None
@@ -571,7 +646,14 @@ def login():
         password = request.form["password"]
         recaptcha_token = request.form.get("g-recaptcha-response")
 
-        if not recaptcha_token or not verify_recaptcha(recaptcha_token):
+         # Add debugging
+        print(f"DEBUG: reCAPTCHA token received: {recaptcha_token[:50] if recaptcha_token else 'None'}...")
+        print(f"DEBUG: Token length: {len(recaptcha_token) if recaptcha_token else 0}")
+        
+        verification_result = verify_recaptcha(recaptcha_token)
+        print(f"DEBUG: Verification result: {verification_result}")
+
+        if not recaptcha_token or not verification_result:
             error = "reCAPTCHA verification failed. Try again."
             return render_template("login.html", error=error)
 
@@ -597,6 +679,7 @@ def login():
     return render_template("login.html", error=error)
 
 @app.route("/register", methods=["GET", "POST"])
+@csrf.exempt
 def register():
     if request.method == "POST":
         username = request.form["username"].strip()
@@ -716,6 +799,7 @@ def register():
 
 @verify_bp.route("/resend-pending", methods=["POST"])
 @limiter.limit("3 per hour")
+@csrf.exempt
 def resend_pending():
     email = (request.form.get("email") or "").strip().lower()
     if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
@@ -1585,13 +1669,12 @@ def privacy_policy():
 
 @app.after_request
 def add_header(response):
-    if "static" in request.path:
-        response.headers["Cache-Control"] = "public, max-age=604800"
-    elif request.path.endswith(".html") or request.path == "/":
+    if request.endpoint in {"login", "register", "verify_bp.verify_sent"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
+    elif "static" in request.path:
+        response.headers["Cache-Control"] = "public, max-age=604800"
     return response
-
 
 # --- Support links (account page) ---
 @app.route('/set_kofi_link', methods=['POST'])
@@ -1633,7 +1716,8 @@ def set_paypal_link():
     flash("PayPal link updated!", "success")
     return redirect(url_for('account'))
 
+# register blueprint first
+app.register_blueprint(verify_bp)
+
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
-
-app.register_blueprint(verify_bp)

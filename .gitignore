@@ -1,1 +1,3 @@
 static/mods/
+__pycache__/
+*.pyc
