@@ -6,38 +6,78 @@
     <title>Login - LeafMods</title>
     <link rel="stylesheet" href="/static/css/styles.css">
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    <script defer src="/js/login.js"></script>
 </head>
 <body class="auth-body">
+
+<!-- <img class="bkgr" src="/static/img/leafmodsbkrg2.png" alt="none"> -->
 
 <div class="auth-wrapper">
     <div class="auth-container">
 
         <!-- 🔐 Login Form -->
-        <div class="auth-box">
-            <h2>Log in to KushMods</h2>
+        <div class="auth-box1">
+          
+            <!--
+            <img src="/static/img/leafmods-logo-transparent.png" alt="" class="logo">
+            -->
+            <h2>Continue to <span class="header-span">GROW</span></h2>
+            <h3>Login</h3>
+            <!--
             {% if error %}
                 <p class="error-msg">{{ error }}</p>
             {% endif %}
-            <form action="{{ url_for('login') }}" method="POST">
+            -->
+            <form class="form1" action="{{ url_for('login') }}" method="POST">
+            <legend></legend>
             <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
 
-            <label>Email or Username</label>
-            <input type="text" name="email" required>
+            
+            <input type="text" name="email" required placeholder="Email or Username">
+            
+            <input type="password" name="password" required placeholder="Password">
 
-            <label>Password</label>
-            <input type="password" name="password" required>
+            <button type="submit" class="auth-btn-submit">Log In</button>
 
-            <button type="submit" class="auth-btn">Log In</button>
+            <div class="password-recovery">
+                <img src="/static/img/info-img.png" alt="" class="infoimg">
+                <a href="/account_recovery.html" class="frgtpass">Forgot your password?</a>
+            </div>
+
+            <div style="display: flex; justify-content: center;" class="g-recaptcha-container">
+                <div class="g-recaptcha" data-sitekey="6Le8h5IrAAAAAGeWtrTIDYfcAf8aVlyxz7eDpZpB"></div>
+            </div>
+
+            <div class="other-sign-in">
+                <span class="span-line">_______</span>
+                <span class="word-line">Or Sign in With</span>
+                <span class="span-line">_______</span>
+            </div>
 
             <div class="oauth-buttons">
-                <a href="/login/google" class="auth-btn google-btn">Login with Google</a>
-                <a href="/login/github" class="auth-btn github-btn">Login with GitHub</a>
+                <a href="/login/google" class="auth-btn google-btn">
+                    <img src="/static/img/Google__G__logo.svg.webp" alt="" width="40">
+                </a>
+                <a href="/login/github" class="auth-btn github-btn">
+                    <img src="/static/img/github-logo.png" alt="" width="40">
+                </a>
             </div>
             </form>
+            <div class="switch">
+                <button class="switch-button">
+                    <img class="right-arrow" src="/static/img/4-arrows-right.png" alt="" width="150">
+                </button>
+            </div>
         </div>
+    </div>
+            
+    <!-- 📝 Register Form -->
+<!--
+<div class="auth-wrapper">
+    <div class="auth-container">
 
-        <!-- 📝 Register Form -->
-        <div class="auth-box">
+        
+        <div class="auth-box2">
             <h2>Register for KushMods</h2>
             <p>Join to upload and explore mods!</p>
 
@@ -49,8 +89,8 @@
                 {% endif %}
             {% endwith %}
 
-            <!-- Register form -->
-            <form action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+
+            <form class="form2" action="{{ url_for('register', next=url_for('account')) }}" method="POST">
 
             <label>Username</label>
             <input type="text" name="username" required>
@@ -69,13 +109,17 @@
             <button type="submit" class="auth-btn">Register</button>
             </form>
         </div>
-    </div>
+    -->
 
     <!-- ✅ Shared reCAPTCHA centered below both forms -->
+    <!--
     <div style="margin-top: 20px; display: flex; justify-content: center;">
         <div class="g-recaptcha" data-sitekey="6Le8h5IrAAAAAGeWtrTIDYfcAf8aVlyxz7eDpZpB"></div>
     </div>
+    -->
+    
 </div>
+
 
 <!-- ✅ Script to inject token into either form -->
 <script>
