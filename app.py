@@ -119,7 +119,10 @@ def get_db_connection():
 @app.before_request
 def _log_posts():
     if request.method != "GET":
-        app.logger.info(f"➡️ {request.method} {request.path} auth={getattr(current_user,'is_authenticated',False)}")
+        app.logger.info(
+            f"➡️ {request.method} {request.path} endpoint={request.endpoint} "
+            f"auth={getattr(current_user,'is_authenticated',False)}"
+        )
 
 from flask_wtf.csrf import validate_csrf
 
