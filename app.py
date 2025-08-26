@@ -53,9 +53,9 @@ app = Flask(
     static_folder=os.path.join(BASE_DIR, "static"),
 )
 app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
-app.config["SESSION_COOKIE_SECURE"] = True  # via your env toggle
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_DOMAIN"] = ".leafmods.com"
+# app.config["SESSION_COOKIE_SECURE"] = True  # via your env toggle
+# app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# app.config["SESSION_COOKIE_DOMAIN"] = ".leafmods.com"
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
@@ -102,6 +102,15 @@ DB_PASS = os.getenv("DB_PASS")
 DB_NAME = os.getenv("DB_NAME")
 
 from flask_wtf.csrf import CSRFError
+
+@app.before_request
+def _debug_auth_cookies():
+    if request.endpoint in {"login", "register"} and request.method in {"GET","POST"}:
+        app.logger.info(
+            f"🍪 session cookie present? {'session' in request.cookies} "
+            f"scheme={request.scheme} host={request.host} "
+            f"SESSION_COOKIE_DOMAIN={app.config.get('SESSION_COOKIE_DOMAIN')}"
+        )
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
@@ -1604,13 +1613,12 @@ def privacy_policy():
 
 @app.after_request
 def add_header(response):
-    if "static" in request.path:
-        response.headers["Cache-Control"] = "public, max-age=604800"
-    elif request.path.endswith(".html") or request.path == "/":
+    if request.endpoint in {"login", "register", "verify_bp.verify_sent"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
+    elif "static" in request.path:
+        response.headers["Cache-Control"] = "public, max-age=604800"
     return response
-
 
 # --- Support links (account page) ---
 @app.route('/set_kofi_link', methods=['POST'])
