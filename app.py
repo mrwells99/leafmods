@@ -37,6 +37,8 @@ from pathlib import Path
 from flask_wtf.csrf import CSRFProtect
 from jinja2 import TemplateNotFound
 from flask_wtf.csrf import CSRFError
+from flask import current_app
+import logging, smtplib, ssl
 # ---------------------------
 # Env & App Setup
 # ---------------------------
@@ -249,6 +251,7 @@ def slugify(text: str) -> str:
 
 app.jinja_env.filters["slugify"] = slugify
 
+
 def is_strong_password(pw):
     return (
         len(pw) >= 8
@@ -303,12 +306,6 @@ def ensure_unique_username(base):
 # Email helpers
 # ---------------------------
 # add near the top with other imports
-from flask import current_app
-import logging, smtplib, ssl
-
-# add to imports
-from flask import current_app
-import logging, smtplib, ssl
 
 def send_email_mailjet_api(to_addr: str, subject: str, html_body: str, text_body: str = None,
                           reply_to: str = "no.reply@leafmods.com") -> bool:
