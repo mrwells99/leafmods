@@ -115,16 +115,13 @@ def _debug_auth_cookies():
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
-        # Check if the view is exempt
-    if hasattr(app.view_functions.get(request.endpoint), '_csrf_exempt'):
-        return  # Skip CSRF validation for exempt views
     app.logger.warning(
         f"❌ CSRF failed: {e.description} | method={request.method} "
         f"path={request.path} endpoint={request.endpoint} "
         f"form_keys={list(request.form.keys())}"
     )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
-    return redirect(request.referrer or url_for("home"))
+    return redirect(request.referrer or url_for("home")), 303
 
 def get_db_connection():
     return mysql.connector.connect(
