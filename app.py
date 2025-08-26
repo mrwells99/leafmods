@@ -1653,5 +1653,3 @@ if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
 
 app.register_blueprint(verify_bp)
-
-1
