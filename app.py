@@ -110,8 +110,6 @@ def handle_csrf_error(e):
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
     return redirect(request.referrer or url_for("home"))
 
-    return redirect(request.referrer or url_for("home"))
-
 def get_db_connection():
     return mysql.connector.connect(
         host=DB_HOST, user=DB_USER, password=DB_PASS, database=DB_NAME
@@ -1651,5 +1649,3 @@ for ep in EXEMPT_ENDPOINTS:
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
-
-app.register_blueprint(verify_bp)
