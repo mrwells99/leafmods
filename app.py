@@ -59,6 +59,7 @@ app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
+RECAPTCHA_SITE_KEY = os,getenv("RECAPTCHA_SITE_KEY", "")
 RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
 
@@ -272,27 +273,19 @@ def is_strong_password(pw):
         and re.search(r"[^\w\s]", pw)
     )
 
-def verify_recaptcha(token):
+def verify_recaptcha(token: str) -> bool:
     if not token:
         return False
-    
-    # Clean the token of any potential encoding issues
-    token = token.strip()
-    
     try:
         r = requests.post(
             "https://www.google.com/recaptcha/api/siteverify",
-            data={
-                "secret": RECAPTCHA_SECRET_KEY.strip(), 
-                "response": token,
-                "remoteip": request.environ.get('REMOTE_ADDR')  # Add user IP
-            },
+            data={"secret": RECAPTCHA_SECRET_KEY.strip(), "response": token.strip()},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
             timeout=10,
-            headers={'Content-Type': 'application/x-www-form-urlencoded'}
         )
         result = r.json()
         print(f"DEBUG: Google API response: {result}")
-        return result.get("success", False)
+        return bool(result.get("success"))
     except Exception as e:
         print(f"DEBUG: reCAPTCHA error: {e}")
         return False
@@ -544,6 +537,10 @@ def inject_asset_url():
         return url_for("static", filename=path, v=v) if v else url_for("static", filename=path)
     return {"asset_url": asset_url}
 
+@app.context_processor
+def inject_keys():
+    return {"RECAPTCHA_SITE_KEY": RECAPTCHA_SITE_KEY}
+    
 _initialized = False
 @app.before_request
 def _startup_once():
@@ -599,7 +596,7 @@ def login():
         if not recaptcha_token or not verification_result:
             error = "reCAPTCHA verification failed. Try again."
             return render_template("login.html", error=error)
-            
+
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
