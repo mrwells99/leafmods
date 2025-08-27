@@ -1,0 +1,17 @@
+Flask
+Flask-Login
+Flask-Bcrypt
+Flask-Limiter
+Flask-WTF
+python-dotenv
+Jinja2
+Werkzeug
+mysql-connector-python
+b2sdk
+Pillow
+bleach
+requests
+gunicorn
+alembic
+cryptography
+email-validator
