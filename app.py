@@ -42,7 +42,17 @@ import logging, smtplib, ssl
 # ---------------------------
 # Env & App Setup
 # ---------------------------
-load_dotenv("/etc/leafmods.env")
+BASE_DIR = os.path.abspath(os.path.dirname(file)) if "file" in globals() else os.getcwd()
+
+server_env = "/etc/leafmods.env"
+local_env = os.path.join(BASE_DIR, ".env")
+
+if os.path.exists(server_env):
+    load_dotenv(server_env)
+else:
+    load_dotenv(local_env)
+
+print("DEBUG ENV:", os.getenv("DB_HOST"), os.getenv("DB_USER"), os.getenv("DB_PASS"))
 os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # dev only
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

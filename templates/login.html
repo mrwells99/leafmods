@@ -33,7 +33,6 @@
             <form class="form1" action="{{ url_for('login') }}" method="POST">
             <legend></legend>
             <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
-
             
             <input type="text" name="email" required placeholder="Email or Username">
             
