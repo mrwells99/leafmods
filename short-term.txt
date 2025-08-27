@@ -41,3 +41,6 @@ Task	🔥 Impact	🛠️ Effort	📊 I:E Ratio	Notes
 ✅ Email alerts for fail2ban	5	4	1.25	Infra polish
 ✅ CSP headers + hardening	8	7	1.1	Low risk, high effort
 ✅ Auto DKIM/SPF test monitor	6	6	1.0	Good infra, but niche
+
+git push -f live HEAD:deploy
+git ship
