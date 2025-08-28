@@ -97,7 +97,7 @@
       </a>
     </div>
   </div>
-<!-- Replace the comment rendering section in mod_page.html -->
+
 <div class="comment-section">
   <h2><span class="emoji">💬</span> Comments</h2>
   <div class="comments-list">
@@ -142,16 +142,6 @@
   {% endif %}
 </div>
 
-  {% if current_user.is_authenticated %}
-  <form method="POST" action="{{ url_for('post_comment', mod_id=mod.id) }}" class="comment-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <textarea name="comment" rows="4" placeholder="Write something cool..." required></textarea>
-    <button type="submit" class="comment-btn">Post Comment</button>
-  </form>
-  {% else %}
-  <p class="login-prompt"><a href="{{ url_for('login', next=request.path) }}">Log in</a> to post a comment.</p>
-  {% endif %}
-</div>
 <footer>
   <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
