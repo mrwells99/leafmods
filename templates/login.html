@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
-    <script defer src="/static/js/login.js"></script>
+    <script defer src="{{ url_for('static', filename='js/login.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body class="auth-body">
   <div class="auth-wrapper">
