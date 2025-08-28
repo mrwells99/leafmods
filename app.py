@@ -711,7 +711,7 @@ def login():
 
         ok, meta = verify_recaptcha(recaptcha_token)
         if not recaptcha_token or not ok:
-        error = "reCAPTCHA verification failed. Try again."
+            error = "reCAPTCHA verification failed. Try again."
         return render_template("login.html", error=error)
 
         conn = get_db_connection()
