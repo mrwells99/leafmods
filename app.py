@@ -719,121 +719,125 @@ def login():
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
 def register():
-    if request.method == "POST":
-        username = request.form["username"].strip()
-        email = request.form["email"].strip().lower()
-        password = request.form["password"]
-        confirm_password = request.form["confirm_password"]
-        recaptcha_token = request.form.get("g-recaptcha-response")
+    import traceback, logging
+    app.logger.setLevel(logging.DEBUG)
 
-        if not recaptcha_token or not verify_recaptcha(recaptcha_token):
+    if request.method == "GET":
+        app.logger.debug("GET /register UA=%s", request.headers.get("User-Agent"))
+        return render_template("login.html")
+
+    # ---- POST ----
+    try:
+        app.logger.debug("POST /register form_keys=%s", list(request.form.keys()))
+        username = (request.form.get("username") or "").strip()
+        email    = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        confirm  = request.form.get("confirm_password") or ""
+        rc_token = request.form.get("g-recaptcha-response")
+
+        # reCAPTCHA
+        try:
+            rc_ok = bool(verify_recaptcha(rc_token))  # tolerate bool or (ok, data)
+            if isinstance(verify_recaptcha(rc_token), tuple):
+                rc_ok = bool(verify_recaptcha(rc_token)[0])
+        except Exception as e:
+            app.logger.error("verify_recaptcha exploded: %s", e)
+            rc_ok = False
+
+        if not rc_token or not rc_ok:
             flash("reCAPTCHA verification failed. Try again.", "danger")
+            app.logger.warning("reCAPTCHA failed (present=%s ok=%s)", bool(rc_token), rc_ok)
             return redirect(url_for("register"))
 
+        # Basic validation
         if len(username) < 6:
-            flash("Username must be at least 6 characters long.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Username must be at least 6 characters long.", "danger"); return redirect(url_for("register"))
         if not re.match(r"^[a-zA-Z0-9_]+$", username):
-            flash("Username can only contain letters, numbers, and underscores.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Username can only contain letters, numbers, and underscores.", "danger"); return redirect(url_for("register"))
         banned_usernames = [
             "admin","moderator","staff","support","system","owner","leafmods","kushmods",
             "fuck","shit","bitch","nigg","cunt","modmail","report","official","nazi",
             "hitler","porn","xxx","sex","root","superuser","webmaster","team","slave"
         ]
         if any(b in username.lower() for b in banned_usernames):
-            flash("Username contains restricted words. Try something else.", "danger")
-            return redirect(url_for("register"))
-
-        if password != confirm_password:
-            flash("Passwords do not match.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Username contains restricted words. Try something else.", "danger"); return redirect(url_for("register"))
+        if password != confirm:
+            flash("Passwords do not match.", "danger"); return redirect(url_for("register"))
         if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
-            flash("Please enter a valid email address.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Please enter a valid email address.", "danger"); return redirect(url_for("register"))
         if not is_strong_password(password):
-            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
-            return redirect(url_for("register"))
+            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger"); return redirect(url_for("register"))
 
+        # DB work
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
+        app.logger.debug("DB connected")
 
-        # opportunistic cleanup (guard against NULL)
         cursor.execute("DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()")
 
-        # hard-bans
-        cursor.execute(
-            "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
-            (email, username),
-        )
+        cursor.execute("SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1", (email, username))
         if cursor.fetchone():
-            conn.close()
-            flash("This email or username is banned and cannot be used.")
+            cursor.close(); conn.close()
+            flash("This email or username is banned and cannot be used.", "danger")
             return redirect(url_for("register"))
 
-        # duplicates
         cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
         if cursor.fetchone():
-            conn.close()
+            cursor.close(); conn.close()
             flash("Username already taken.", "danger")
             return redirect(url_for("register"))
 
         cursor.execute("SELECT 1 FROM users WHERE email=%s", (email,))
         if cursor.fetchone():
-            conn.close()
+            cursor.close(); conn.close()
             flash("Email already registered.", "danger")
             return redirect(url_for("register"))
 
-        # create/update pending row
         pw_hash = bcrypt.generate_password_hash(password).decode("utf-8")
 
         cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
         pending = cursor.fetchone()
 
         if pending:
-            # Set placeholder timestamps to satisfy NOT NULL; will be overwritten in send_verification_email_pending
-            cursor.execute(
-                """
+            app.logger.debug("Pending exists id=%s; updating placeholder timestamps", pending["id"])
+            cursor.execute("""
                 UPDATE pending_registrations
-                SET username=%s,
-                    password_hash=%s,
-                    token_hash='',
-                    sent_at=UTC_TIMESTAMP(),
-                    expires_at=UTC_TIMESTAMP()
-                WHERE id=%s
-                """,
-                (username, pw_hash, pending["id"]),
-            )
+                   SET username=%s,
+                       password_hash=%s,
+                       token_hash='',
+                       sent_at=UTC_TIMESTAMP(),
+                       expires_at=UTC_TIMESTAMP()
+                 WHERE id=%s
+            """, (username, pw_hash, pending["id"]))
             conn.commit()
             pending_id = pending["id"]
         else:
-            # Provide sent_at/expires_at on insert too (same reason)
-            cursor.execute(
-                """
+            app.logger.debug("Creating new pending row")
+            cursor.execute("""
                 INSERT INTO pending_registrations
                     (email, username, password_hash, token_hash, sent_at, expires_at)
                 VALUES
                     (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
-                """,
-                (email, username, pw_hash, ""),
-            )
+            """, (email, username, pw_hash, ""))
             conn.commit()
             pending_id = cursor.lastrowid
 
-        # send verification email (this sets real token_hash/sent_at/expires_at)
         cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
         pending_row = cursor.fetchone()
-        conn.close()
+        cursor.close(); conn.close()
 
+        app.logger.debug("Calling send_verification_email_pending for id=%s email=%s", pending_id, email)
         ok = send_verification_email_pending(pending_row)
         if not ok:
             flash("We saved your sign-up, but couldn’t send the email right now. Use ‘Resend email’ in a few minutes.", "warning")
+
         return redirect(url_for("verify_bp.verify_sent", email=email))
-    return render_template("login.html")
+
+    except Exception:
+        app.logger.error("REGISTER 500:\n%s", traceback.format_exc())
+        # Don’t leak internals to user; show friendly msg and 500
+        flash("Something went wrong while creating your account. Please try again.", "danger")
+        return render_template("login.html"), 500
 
 @verify_bp.route("/resend-pending", methods=["POST"])
 @limiter.limit("3 per hour")
