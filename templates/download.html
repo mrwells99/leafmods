@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Download {{ mod.title }} - KushMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <header>
     <div class="container header-container">

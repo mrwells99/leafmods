@@ -42,5 +42,7 @@ Task	🔥 Impact	🛠️ Effort	📊 I:E Ratio	Notes
 ✅ CSP headers + hardening	8	7	1.1	Low risk, high effort
 ✅ Auto DKIM/SPF test monitor	6	6	1.0	Good infra, but niche
 
-git push -f live HEAD:deploy
+/scripts/ship-staging
 git ship
+
+Test

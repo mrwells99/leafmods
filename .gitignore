@@ -2,3 +2,4 @@ static/mods/
 __pycache__/
 *.pyc
 .env
+scripts/
