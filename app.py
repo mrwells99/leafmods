@@ -153,8 +153,6 @@ import bleach
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
-    # Remove manual CSRF validation - CSRFProtect handles it globally
-    # Get comment content from form
     raw = request.form.get("comment", "").strip()
     
     if not raw:
@@ -163,13 +161,10 @@ def post_comment(mod_id):
         flash("Comment cannot be empty.", "warning")
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
     
-    # Clean content but preserve line breaks
-    # First sanitize, then convert newlines to <br> tags
     content = bleach.clean(raw, tags=[], attributes={}, strip=True)
     content = content.replace('\n', '<br>')
     content = content.replace('\r\n', '<br>')
     
-    # Run content filter
     ok_clean, reason = is_comment_clean(content)
     if not ok_clean:
         if _wants_json():
@@ -177,20 +172,18 @@ def post_comment(mod_id):
         flash(reason, "warning")
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-    parent_id = request.form.get("parent_id") or None
-
     try:
         conn = get_db_connection()
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO mod_comments (mod_id, user_id, comment, parent_id, created_at, likes)
-            VALUES (%s, %s, %s, %s, NOW(), 0)
+            INSERT INTO mod_comments (mod_id, user_id, comment, created_at, likes)
+            VALUES (%s, %s, %s, NOW(), 0)
             """,
-            (mod_id, current_user.id, content, parent_id),
+            (mod_id, current_user.id, content),
         )
         conn.commit()
-        app.logger.info(f"Comment inserted for mod {mod_id}, content: '{content[:50]}...'")
+        app.logger.info(f"Comment inserted for mod {mod_id}")
         
     except Exception as e:
         app.logger.exception("Failed to insert comment")
