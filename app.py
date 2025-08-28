@@ -150,8 +150,6 @@ from flask_login import login_required, current_user
 from flask_wtf.csrf import validate_csrf
 import bleach
 
-# Replace your post_comment route with this fixed version:
-
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
@@ -224,7 +222,7 @@ def is_comment_clean(comment):
         if banned in check_content:
             return False, f"Comment contains restricted content."
     
-    return True, Noned_page", mod_id=mod_id) + "#comments")
+    return True, None
 
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
