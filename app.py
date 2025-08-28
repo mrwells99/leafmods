@@ -340,22 +340,6 @@ def is_strong_password(pw):
         and re.search(r"[^\w\s]", pw)
     )
 
-def verify_recaptcha(token: str) -> bool:
-    if not token:
-        return False
-    try:
-        r = requests.post(
-            "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": RECAPTCHA_SECRET_KEY.strip(), "response": token.strip()},
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=10,
-        )
-        result = r.json()
-        print(f"DEBUG: Google API response: {result}")
-        return bool(result.get("success"))
-    except Exception as e:
-        print(f"DEBUG: reCAPTCHA error: {e}")
-        return False
 
 def mask_email(email):
     try:
@@ -570,13 +554,6 @@ def save_web_images(file_storage, out_remote_prefix):
             except Exception:
                 pass
 
-
-import os, json, requests, logging
-from flask import request, current_app
-
-RECAPTCHA_ENABLED = os.getenv("RECAPTCHA_ENABLED", "true").lower() == "true"
-RECAPTCHA_SECRET  = os.getenv("RECAPTCHA_SECRET_KEY", "")
-
 import os, json, requests
 from flask import request, current_app
 
@@ -691,7 +668,6 @@ def home():
 def game_images(filename):
     return send_from_directory(os.path.join(app.static_folder, "img/games"), filename)
 
-# -------- Login / Register (with pending verification) --------
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("10 per minute")
 @csrf.exempt
@@ -707,13 +683,15 @@ def login():
         current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
 
         ok, meta = verify_recaptcha(recaptcha_token)
-        current_app.logger.info("reCAPTCHA verify: ok=%s meta=%s", ok, {k: meta.get(k) for k in ("hostname","error-codes","score","action") if isinstance(meta, dict)})
-
-        ok, meta = verify_recaptcha(recaptcha_token)
-        if not recaptcha_token or not ok:
+        if not recaptcha_token:
+            error = "Please complete the reCAPTCHA."
+        elif not ok:
             error = "reCAPTCHA verification failed. Try again."
-        return render_template("login.html", error=error)
 
+        if error:
+            return render_template("login.html", error=error)
+
+        # ✅ Only reach here if captcha OK — now do auth
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
