@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Login - LeafMods</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
     <script defer src="/static/js/login.js"></script>
 </head>
@@ -116,12 +117,8 @@
 -->
 </div>
 
-
-<!-- ✅ Script to inject token into either form -->
-
+<!-- Guard script (works with the IDs above). If you prefer, keep this or rely solely on v2 widget behavior. -->
 <script>
-  
-  // Shared helper for both forms: ensure token present + prevent double submit
   function guardForm(formId, buttonId) {
     const form = document.getElementById(formId);
     const btn  = document.getElementById(buttonId);
@@ -134,6 +131,7 @@
       if (!tokenField || !tokenField.value) {
         e.preventDefault();
         try { grecaptcha.reset(); } catch (_) {}
+        alert("Please complete the CAPTCHA before submitting.");
         return;
       }
 
@@ -147,9 +145,6 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     guardForm('login-form', 'login-btn');
-    guardForm('register-form', 'register-btn');
-
-    // If the page shows an error, refresh the widget so the user gets a fresh token
     {% if error %} try { grecaptcha.reset(); } catch (_) {} {% endif %}
   });
   

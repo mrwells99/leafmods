@@ -52,9 +52,6 @@ if os.path.exists(server_env):
 else:
     load_dotenv(local_env)
 
-print("DEBUG ENV:", os.getenv("DB_HOST"), os.getenv("DB_USER"), os.getenv("DB_PASS"))
-os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # dev only
-
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # REPLACE it with this:
 app = Flask(
@@ -573,6 +570,56 @@ def save_web_images(file_storage, out_remote_prefix):
             except Exception:
                 pass
 
+
+import os, json, requests, logging
+from flask import request, current_app
+
+RECAPTCHA_ENABLED = os.getenv("RECAPTCHA_ENABLED", "true").lower() == "true"
+RECAPTCHA_SECRET  = os.getenv("RECAPTCHA_SECRET_KEY", "")
+
+import os, json, requests
+from flask import request, current_app
+
+RECAPTCHA_ENABLED = os.getenv("RECAPTCHA_ENABLED", "true").lower() == "true"
+RECAPTCHA_SECRET  = os.getenv("RECAPTCHA_SECRET_KEY", "")
+
+def verify_recaptcha(token: str | None = None):
+    if not RECAPTCHA_ENABLED:
+        current_app.logger.warning("reCAPTCHA disabled via env; allowing.")
+        return True, {"disabled": True}
+
+    # accept explicit token or pull from request
+    token = token or request.form.get("g-recaptcha-response") \
+                 or (request.get_json(silent=True) or {}).get("g-recaptcha-response")
+
+    if not token:
+        current_app.logger.warning("reCAPTCHA missing token in request.")
+        return False, {"error": "missing-token"}
+
+    if not RECAPTCHA_SECRET:
+        current_app.logger.error("RECAPTCHA_SECRET_KEY not set in env.")
+        return False, {"error": "missing-secret"}
+
+    try:
+        resp = requests.post(
+            "https://www.google.com/recaptcha/api/siteverify",
+            data={"secret": RECAPTCHA_SECRET, "response": token},
+            timeout=5
+        )
+        data = resp.json()
+        current_app.logger.info("reCAPTCHA verify resp: %s", json.dumps({
+            "success": data.get("success"),
+            "challenge_ts": data.get("challenge_ts"),
+            "hostname": data.get("hostname"),
+            "score": data.get("score"),
+            "action": data.get("action"),
+            "error-codes": data.get("error-codes"),
+        }))
+        return bool(data.get("success")), data
+    except Exception as e:
+        current_app.logger.exception("reCAPTCHA request failed")
+        return False, {"error": "request-failed", "exception": str(e)}
+
 # ---------------------------
 # Static setup
 # ---------------------------
@@ -651,21 +698,21 @@ def game_images(filename):
 def login():
     next_page = request.form.get("next") or request.args.get("next") or url_for("account")
     error = None
+
     if request.method == "POST":
-        email_or_username = request.form["email"]
+        email_or_username = request.form["email"].strip()
         password = request.form["password"]
         recaptcha_token = request.form.get("g-recaptcha-response")
 
-         # Add debugging
-        print(f"DEBUG: reCAPTCHA token received: {recaptcha_token[:50] if recaptcha_token else 'None'}...")
-        print(f"DEBUG: Token length: {len(recaptcha_token) if recaptcha_token else 0}")
-        
-        verification_result = verify_recaptcha(recaptcha_token)
-        print(f"DEBUG: Verification result: {verification_result}")
+        current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
 
-        if not recaptcha_token or not verification_result:
-            error = "reCAPTCHA verification failed. Try again."
-            return render_template("login.html", error=error)
+        ok, meta = verify_recaptcha(recaptcha_token)
+        current_app.logger.info("reCAPTCHA verify: ok=%s meta=%s", ok, {k: meta.get(k) for k in ("hostname","error-codes","score","action") if isinstance(meta, dict)})
+
+        ok, meta = verify_recaptcha(recaptcha_token)
+        if not recaptcha_token or not ok:
+        error = "reCAPTCHA verification failed. Try again."
+        return render_template("login.html", error=error)
 
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
@@ -674,18 +721,21 @@ def login():
             (email_or_username, email_or_username),
         )
         user = cursor.fetchone()
-        conn.close()
+        cursor.close(); conn.close()
 
         if user and user.get("is_banned"):
             flash("This account has been banned.")
             return redirect(url_for("login"))
 
         if user and bcrypt.check_password_hash(user["password_hash"], password):
+            current_app.logger.info("LOGIN OK user_id=%s email=%s", user["id"], user["email"])
             login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
             session["user"] = user["username"]
+            session.modified = True
             return redirect(next_page)
 
         error = "Invalid email or password."
+
     return render_template("login.html", error=error)
 
 @app.route("/register", methods=["GET", "POST"])
