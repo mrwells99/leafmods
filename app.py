@@ -154,7 +154,6 @@ import bleach
 @login_required
 def post_comment(mod_id):
     # Remove manual CSRF validation - CSRFProtect handles it globally
-    
     # Get comment content from form
     raw = request.form.get("comment", "").strip()
     
@@ -191,8 +190,8 @@ def post_comment(mod_id):
             (mod_id, current_user.id, content, parent_id),
         )
         conn.commit()
-    app.logger.info(f"Comment inserted for mod {mod_id}, content: '{content[:50]}...'"):
-    app.logger.info(f"Found {len(comments)} comments for mod {mod_id}")
+        app.logger.info(f"Comment inserted for mod {mod_id}, content: '{content[:50]}...'")
+        
     except Exception as e:
         app.logger.exception("Failed to insert comment")
         msg = "Couldn't post comment. Try again."
