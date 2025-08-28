@@ -69,7 +69,8 @@ app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
 RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
 RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
-
+app.logger.info(f"Comment inserted for mod {mod_id}, content: '{content[:50]}...'")
+app.logger.info(f"Found {len(comments)} comments for mod {mod_id}")
 # trust proxy headers (nginx -> gunicorn)
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1, x_prefix=1)
