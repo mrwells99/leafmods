@@ -720,20 +720,19 @@ def login():
 @csrf.exempt
 def register():
     """
-    Handles username/email/password registration.
-    Key points:
-      • reCAPTCHA verify is called ONCE per POST.
-      • All form fields are accessed via .get() to avoid KeyError 500s.
-      • Loud logging for each branch; any exception prints a traceback.
+    Registration with single reCAPTCHA verify, full validation,
+    and duplicate handling across both users and pending_registrations
+    for *email* and *username*.
     """
     import logging, traceback
+    from mysql.connector import IntegrityError
+
     app.logger.setLevel(logging.DEBUG)
 
     if request.method == "GET":
         app.logger.debug("GET /register UA=%s", request.headers.get("User-Agent"))
         return render_template("login.html")
 
-    # ---- POST ----
     try:
         app.logger.debug("POST /register form_keys=%s", list(request.form.keys()))
         username = (request.form.get("username") or "").strip()
@@ -742,7 +741,7 @@ def register():
         confirm  = request.form.get("confirm_password") or ""
         rc_token = request.form.get("g-recaptcha-response")
 
-        # ---- reCAPTCHA: call ONCE and coerce to bool regardless of return shape
+        # ---- reCAPTCHA (call ONCE)
         rc_raw = verify_recaptcha(rc_token)
         if isinstance(rc_raw, tuple):
             rc_ok = bool(rc_raw[0]); rc_payload = rc_raw[1] if len(rc_raw) > 1 else None
@@ -750,12 +749,10 @@ def register():
             rc_ok = bool(rc_raw.get("success")); rc_payload = rc_raw
         else:
             rc_ok = bool(rc_raw); rc_payload = None
-
         app.logger.info("reCAPTCHA verify once: ok=%s payload=%r", rc_ok, rc_payload)
 
         if not rc_token or not rc_ok:
             flash("reCAPTCHA verification failed. Try again.", "danger")
-            app.logger.warning("reCAPTCHA failed (present=%s ok=%s)", bool(rc_token), rc_ok)
             return redirect(url_for("register"))
 
         # ---- Validation
@@ -763,7 +760,6 @@ def register():
             flash("Username must be at least 6 characters long.", "danger"); return redirect(url_for("register"))
         if not re.match(r"^[a-zA-Z0-9_]+$", username):
             flash("Username can only contain letters, numbers, and underscores.", "danger"); return redirect(url_for("register"))
-
         banned_usernames = [
             "admin","moderator","staff","support","system","owner","leafmods","kushmods",
             "fuck","shit","bitch","nigg","cunt","modmail","report","official","nazi",
@@ -771,26 +767,24 @@ def register():
         ]
         if any(b in username.lower() for b in banned_usernames):
             flash("Username contains restricted words. Try something else.", "danger"); return redirect(url_for("register"))
-
         if password != confirm:
             flash("Passwords do not match.", "danger"); return redirect(url_for("register"))
-
         if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
             flash("Please enter a valid email address.", "danger"); return redirect(url_for("register"))
-
         if not is_strong_password(password):
-            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
-            return redirect(url_for("register"))
+            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger"); return redirect(url_for("register"))
 
-        # ---- DB work
+        # ---- DB checks (users + pending)
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         app.logger.debug("DB connected")
 
+        # Clean up expired
         cursor.execute(
             "DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()"
         )
 
+        # Hard bans
         cursor.execute(
             "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
             (email, username),
@@ -800,6 +794,7 @@ def register():
             flash("This email or username is banned and cannot be used.", "danger")
             return redirect(url_for("register"))
 
+        # Existing real users
         cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
         if cursor.fetchone():
             cursor.close(); conn.close()
@@ -812,41 +807,100 @@ def register():
             flash("Email already registered.", "danger")
             return redirect(url_for("register"))
 
+        # Pending by email and by username
+        cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
+        pending_by_email = cursor.fetchone()
+
+        # Might be a different email already holding this username
+        cursor.execute("SELECT * FROM pending_registrations WHERE username=%s", (username,))
+        pending_by_username = cursor.fetchone()
+
+        # If another email reserved this username, block with friendly message
+        if pending_by_username and (not pending_by_email or pending_by_username["id"] != pending_by_email.get("id")):
+            # If it's the same row (same email+username), we’ll just reuse it below.
+            if pending_by_username["email"].lower() != email:
+                cursor.close(); conn.close()
+                flash("Username already taken.", "danger")
+                return redirect(url_for("register"))
+
         pw_hash = bcrypt.generate_password_hash(password).decode("utf-8")
 
-        cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
-        pending = cursor.fetchone()
+        try:
+            if pending_by_email:
+                # Reuse same email row
+                app.logger.debug("Updating existing pending (by email) id=%s", pending_by_email["id"])
+                cursor.execute(
+                    """
+                    UPDATE pending_registrations
+                       SET username=%s,
+                           password_hash=%s,
+                           token_hash='',
+                           sent_at=UTC_TIMESTAMP(),
+                           expires_at=UTC_TIMESTAMP()
+                     WHERE id=%s
+                    """,
+                    (username, pw_hash, pending_by_email["id"]),
+                )
+                conn.commit()
+                pending_id = pending_by_email["id"]
 
-        if pending:
-            app.logger.debug("Pending exists id=%s; updating placeholder timestamps", pending["id"])
-            cursor.execute(
-                """
-                UPDATE pending_registrations
-                   SET username=%s,
-                       password_hash=%s,
-                       token_hash='',
-                       sent_at=UTC_TIMESTAMP(),
-                       expires_at=UTC_TIMESTAMP()
-                 WHERE id=%s
-                """,
-                (username, pw_hash, pending["id"]),
-            )
-            conn.commit()
-            pending_id = pending["id"]
-        else:
-            app.logger.debug("Creating new pending row")
-            cursor.execute(
-                """
-                INSERT INTO pending_registrations
-                    (email, username, password_hash, token_hash, sent_at, expires_at)
-                VALUES
-                    (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
-                """,
-                (email, username, pw_hash, ""),
-            )
-            conn.commit()
-            pending_id = cursor.lastrowid
+            elif pending_by_username:
+                # Same username row exists (and email matches if we didn’t early-return above)
+                app.logger.debug("Rebinding username row to this email (id=%s)", pending_by_username["id"])
+                cursor.execute(
+                    """
+                    UPDATE pending_registrations
+                       SET email=%s,
+                           password_hash=%s,
+                           token_hash='',
+                           sent_at=UTC_TIMESTAMP(),
+                           expires_at=UTC_TIMESTAMP()
+                     WHERE id=%s
+                    """,
+                    (email, pw_hash, pending_by_username["id"]),
+                )
+                conn.commit()
+                pending_id = pending_by_username["id"]
 
+            else:
+                # Fresh insert
+                app.logger.debug("Creating new pending row")
+                cursor.execute(
+                    """
+                    INSERT INTO pending_registrations
+                        (email, username, password_hash, token_hash, sent_at, expires_at)
+                    VALUES
+                        (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                    """,
+                    (email, username, pw_hash, ""),
+                )
+                conn.commit()
+                pending_id = cursor.lastrowid
+
+        except IntegrityError as e:
+            # Race-condition fallback (unique email/username collided between checks and insert/update)
+            app.logger.warning("IntegrityError during pending upsert: %s", e)
+            # Re-check owner of the clashing username/email to craft the right message
+            cursor.execute("SELECT email FROM pending_registrations WHERE username=%s", (username,))
+            row_u = cursor.fetchone()
+            if row_u and row_u["email"].lower() != email:
+                cursor.close(); conn.close()
+                flash("Username already taken.", "danger")
+                return redirect(url_for("register"))
+
+            cursor.execute("SELECT username FROM pending_registrations WHERE email=%s", (email,))
+            row_e = cursor.fetchone()
+            if row_e and row_e["username"].lower() != username.lower():
+                cursor.close(); conn.close()
+                flash("This email is already pending with a different username. Use that username or wait a minute and try again.", "danger")
+                return redirect(url_for("register"))
+
+            # If it’s actually ours, just proceed by reading the row back
+            cursor.execute("SELECT id FROM pending_registrations WHERE email=%s", (email,))
+            row = cursor.fetchone()
+            pending_id = row["id"] if row else None
+
+        # Fetch the row for email send
         cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
         pending_row = cursor.fetchone()
         cursor.close(); conn.close()
@@ -854,10 +908,7 @@ def register():
         app.logger.debug("Calling send_verification_email_pending for id=%s email=%s", pending_id, email)
         ok = send_verification_email_pending(pending_row)
         if not ok:
-            flash(
-                "We saved your sign-up, but couldn’t send the email right now. Use ‘Resend email’ in a few minutes.",
-                "warning",
-            )
+            flash("We saved your sign-up, but couldn’t send the email right now. Use ‘Resend email’ in a few minutes.", "warning")
 
         return redirect(url_for("verify_bp.verify_sent", email=email))
 
