@@ -224,7 +224,7 @@ def is_comment_clean(comment):
         if banned in check_content:
             return False, f"Comment contains restricted content."
     
-    return True, None
+    return True, Noned_page", mod_id=mod_id) + "#comments")
 
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
