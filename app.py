@@ -150,26 +150,29 @@ from flask_login import login_required, current_user
 from flask_wtf.csrf import validate_csrf
 import bleach
 
+# Replace your post_comment route with this fixed version:
+
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
-    # Optional: rely on global CSRFProtect to raise CSRFError before we get here.
-    # If you want to keep manual validation, it's fine too:
-    try:
-        validate_csrf(request.form.get("csrf_token"))
-    except Exception as e:
-        app.logger.error(f"🔎 CSRF debug (comment): {e}")
-        msg = "Your session/token is invalid or expired. Refresh and try again."
+    # Remove manual CSRF validation - CSRFProtect handles it globally
+    
+    # Get comment content from form
+    raw = request.form.get("comment", "").strip()
+    
+    if not raw:
         if _wants_json():
-            return jsonify({"ok": False, "error": msg}), 400
-        flash(msg, "danger")
+            return jsonify({"ok": False, "error": "Comment cannot be empty."}), 400
+        flash("Comment cannot be empty.", "warning")
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
-
-    # 🔧 Read the ACTUAL field name from the form
-    raw = (request.form.get("comment") or request.form.get("content") or "").strip()
+    
+    # Clean content but preserve line breaks
+    # First sanitize, then convert newlines to <br> tags
     content = bleach.clean(raw, tags=[], attributes={}, strip=True)
-
-    # Optional: run your content filter
+    content = content.replace('\n', '<br>')
+    content = content.replace('\r\n', '<br>')
+    
+    # Run content filter
     ok_clean, reason = is_comment_clean(content)
     if not ok_clean:
         if _wants_json():
@@ -182,7 +185,6 @@ def post_comment(mod_id):
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-        # 🔧 Use your actual table & column names
         cur.execute(
             """
             INSERT INTO mod_comments (mod_id, user_id, comment, parent_id, created_at, likes)
@@ -192,7 +194,7 @@ def post_comment(mod_id):
         )
         conn.commit()
     except Exception as e:
-        app.logger.exception("💥 Failed to insert comment")
+        app.logger.exception("Failed to insert comment")
         msg = "Couldn't post comment. Try again."
         if _wants_json():
             return jsonify({"ok": False, "error": msg}), 500
@@ -200,7 +202,8 @@ def post_comment(mod_id):
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
     finally:
         try:
-            cur.close(); conn.close()
+            cur.close()
+            conn.close()
         except Exception:
             pass
 
@@ -208,6 +211,20 @@ def post_comment(mod_id):
         return jsonify({"ok": True, "message": "Comment posted."}), 201
     flash("Comment posted!", "success")
     return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+# Update your content filter to handle <br> tags:
+def is_comment_clean(comment):
+    # Remove <br> tags for content checking since we added them
+    check_content = comment.replace('<br>', '\n').lower()
+    
+    if len(check_content.strip()) < MIN_COMMENT_LENGTH:
+        return False, "Comment too short. Add more detail."
+    
+    for banned in BANNED_KEYWORDS:
+        if banned in check_content:
+            return False, f"Comment contains restricted content."
+    
+    return True, Noned_page", mod_id=mod_id) + "#comments")
 
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
