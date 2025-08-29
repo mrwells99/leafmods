@@ -1938,6 +1938,9 @@ def reset_password():
 @app.route("/change-password", methods=["GET", "POST"])
 @login_required
 def change_password():
+    # Add this to your change_password route temporarily
+    print(f"Mailjet API Key: {os.getenv('MAILJET_API_KEY')[:10]}..." if os.getenv('MAILJET_API_KEY') else "None")
+    print(f"Base URL: {BASE_URL}")
     """Send password reset email to logged-in user (same secure flow)"""
     if request.method == "GET":
         return render_template("change_password_request.html")
@@ -1979,6 +1982,17 @@ def change_password():
         flash("Error sending email. Try again later.", "danger")
     
     return redirect(url_for("account"))
+    send_success = send_email(user["email"], subject, html_body, f"Change password: {reset_link}")
+
+# Add this debug logging:
+current_app.logger.info(f"Email send attempt - Success: {send_success}")
+current_app.logger.info(f"MAILJET_API_KEY present: {bool(os.getenv('MAILJET_API_KEY'))}")
+current_app.logger.info(f"MAILJET_SECRET_KEY present: {bool(os.getenv('MAILJET_SECRET_KEY'))}")
+
+if send_success:
+    flash("We've sent you an email with a link to change your password.", "success")
+else:
+    flash("Error sending email. Try again later.", "danger")
     
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
