@@ -1608,44 +1608,6 @@ def account():
         user_has_mods=(mod_count > 0)
     )
 
-@app.route("/change-password", methods=["GET", "POST"])
-@login_required
-def change_password():
-    if request.method == "POST":
-        current_pw = request.form["current_password"]
-        new = request.form["new_password"]
-        confirm = request.form["confirm_password"]
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT password_hash FROM users WHERE id=%s", (current_user.id,))
-        row = cursor.fetchone()
-
-        if not row or not bcrypt.check_password_hash(row["password_hash"], current_pw):
-            flash("Current password is incorrect.", "danger")
-            conn.close()
-            return redirect(url_for("change_password"))
-
-        if new != confirm:
-            flash("New passwords do not match.", "danger")
-            conn.close()
-            return redirect(url_for("change_password"))
-
-        if not is_strong_password(new):
-            flash("New password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
-            conn.close()
-            return redirect(url_for("change_password"))
-
-        new_hash = bcrypt.generate_password_hash(new).decode("utf-8")
-        cursor.execute("UPDATE users SET password_hash=%s WHERE id=%s", (new_hash, current_user.id))
-        conn.commit()
-        conn.close()
-
-        flash("Password updated successfully.", "success")
-        return redirect(url_for("account"))
-
-    return render_template("change_password.html")
-
 @app.route("/user/<username>")
 def user_profile(username):
     conn = get_db_connection()
@@ -1848,5 +1810,175 @@ def set_paypal_link():
 # register blueprint first
 app.register_blueprint(verify_bp)
 
+# Replace your existing password routes with these:
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+@limiter.limit("5 per hour")
+@csrf.exempt
+def forgot_password():
+    """Password reset request - for logged-out users"""
+    if request.method == "GET":
+        return render_template("forgot_password.html")
+    
+    email = (request.form.get("email") or "").strip().lower()
+    
+    if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
+        flash("Please enter a valid email address.", "danger")
+        return redirect(url_for("forgot_password"))
+    
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT id, username, email FROM users WHERE email=%s", (email,))
+    user = cur.fetchone()
+    
+    # Always show success message to prevent email enumeration
+    success_msg = "If that email exists in our system, we've sent you a password reset link."
+    
+    if user:
+        # Generate reset token using your existing function
+        raw_token, token_hash = make_verification_token()
+        expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
+        
+        cur.execute(
+            "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
+            (token_hash, expires, user["id"])
+        )
+        conn.commit()
+        
+        # Send reset email using your existing Mailjet function
+        reset_link = f"{BASE_URL}/reset-password?uid={user['id']}&token={raw_token}"
+        subject = f"Reset your {SITE_NAME} password"
+        html_body = f"""
+        <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+            <h2>Reset your password</h2>
+            <p>Hi {user['username']},</p>
+            <p>You requested a password reset for your {SITE_NAME} account. Click the button below:</p>
+            <p><a href="{reset_link}" style="background:#dc2626;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block;">Reset Password</a></p>
+            <p>Or copy this link: <code>{reset_link}</code></p>
+            <p><strong>This link expires in 2 hours.</strong></p>
+            <p>If you didn't request this, ignore this email.</p>
+            <hr><small>Replies go to Admin@leafmods.com</small>
+        </div>
+        """
+        
+        send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
+        current_app.logger.info(f"Password reset sent to {email}")
+    
+    conn.close()
+    flash(success_msg, "success")
+    return redirect(url_for("forgot_password"))
+
+@app.route("/reset-password", methods=["GET", "POST"])
+@csrf.exempt
+def reset_password():
+    """Handle password reset with token"""
+    uid = request.args.get("uid", type=int)
+    token = request.args.get("token", type=str)
+    
+    if not uid or not token:
+        flash("Invalid password reset link.", "danger")
+        return redirect(url_for("login"))
+    
+    # Verify token
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    
+    cur.execute(
+        "SELECT id, username, email, password_reset_hash, password_reset_expires FROM users WHERE id=%s", 
+        (uid,)
+    )
+    user = cur.fetchone()
+    
+    if not user or not user.get("password_reset_hash"):
+        conn.close()
+        flash("Invalid or expired password reset link.", "danger")
+        return redirect(url_for("login"))
+    
+    if user["password_reset_hash"] != token_hash:
+        conn.close()
+        flash("Invalid password reset token.", "danger")
+        return redirect(url_for("login"))
+    
+    if user.get("password_reset_expires") and dt.datetime.utcnow() > user["password_reset_expires"]:
+        conn.close()
+        flash("Password reset link has expired.", "danger")
+        return redirect(url_for("forgot_password"))
+    
+    if request.method == "GET":
+        conn.close()
+        return render_template("reset_password.html", user=user)
+    
+    # POST: Process password reset
+    new_password = request.form.get("new_password", "")
+    confirm_password = request.form.get("confirm_password", "")
+    
+    if new_password != confirm_password:
+        conn.close()
+        flash("Passwords do not match.", "danger")
+        return render_template("reset_password.html", user=user)
+    
+    if not is_strong_password(new_password):
+        conn.close()
+        flash("Password must be at least 8 chars, include uppercase, number & symbol.", "danger")
+        return render_template("reset_password.html", user=user)
+    
+    # Update password and clear reset token
+    new_hash = bcrypt.generate_password_hash(new_password).decode("utf-8")
+    cur.execute(
+        "UPDATE users SET password_hash=%s, password_reset_hash=NULL, password_reset_expires=NULL WHERE id=%s",
+        (new_hash, uid)
+    )
+    conn.commit()
+    conn.close()
+    
+    flash("Your password has been reset successfully! You can now log in.", "success")
+    return redirect(url_for("login"))
+
+@app.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    """Send password reset email to logged-in user (same secure flow)"""
+    if request.method == "GET":
+        return render_template("change_password_request.html")
+    
+    # Generate reset token for current user
+    raw_token, token_hash = make_verification_token()
+    expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
+    
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT email, username FROM users WHERE id=%s", (current_user.id,))
+    user = cur.fetchone()
+    
+    cur.execute(
+        "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
+        (token_hash, expires, current_user.id)
+    )
+    conn.commit()
+    conn.close()
+    
+    # Send email
+    reset_link = f"{BASE_URL}/reset-password?uid={current_user.id}&token={raw_token}"
+    subject = f"Change your {SITE_NAME} password"
+    html_body = f"""
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+        <h2>Change your password</h2>
+        <p>Hi {user['username']},</p>
+        <p>You requested to change your password. Click below:</p>
+        <p><a href="{reset_link}" style="background:#00ff00;color:#000;padding:12px 20px;border-radius:8px;text-decoration:none;">Change Password</a></p>
+        <p>Or copy: <code>{reset_link}</code></p>
+        <p><strong>Link expires in 2 hours.</strong></p>
+        <hr><small>Replies go to Admin@leafmods.com</small>
+    </div>
+    """
+    
+    if send_email(user["email"], subject, html_body, f"Change password: {reset_link}"):
+        flash("We've sent you an email with a link to change your password.", "success")
+    else:
+        flash("Error sending email. Try again later.", "danger")
+    
+    return redirect(url_for("account"))
+    
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
