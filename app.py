@@ -1234,6 +1234,7 @@ def upload():
         mod_file = request.files.get("mod_file")
         thumbnail_file = request.files.get("thumbnail")
         gallery_files = request.files.getlist("gallery_images")
+        game_version = bleach.clean(request.form.get("game_version", "").strip(), tags=[], attributes={}, strip=True)
 
         if not mod_file or not mod_file.filename.lower().endswith(".zip"):
             return jsonify({"ok": False, "error": "Only .zip files are allowed!"}), 400
@@ -1317,10 +1318,10 @@ def upload():
 
         cursor.execute(
             """
-            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url, scan_status, version, file_hash)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url, scan_status, version, game_version, file_hash)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """,
-            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url, "safe", version, file_hash),
+            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url, "safe", version, game_version, file_hash),
         )
         mod_id = cursor.lastrowid
 
@@ -1480,11 +1481,13 @@ def edit_mod(mod_id):
         dependencies = bleach.clean(request.form.get("dependencies", "").strip(), tags=[], attributes={}, strip=True)
         mod_file = request.files.get("mod_file")
         thumbnail = request.files.get("thumbnail")
+        game_version = bleach.clean(request.form.get("game_version", "").strip(), tags=[], attributes={}, strip=True)
 
         update_fields = {
             "title": title,
             "description": description,
             "version": version,
+            "game_version": game_version,
             "tags": tags_text,
             "dependencies": dependencies,
         }

@@ -74,6 +74,9 @@
       {% if mod.version %}
         <p><strong>Version:</strong> {{ mod.version }}</p>
       {% endif %}
+            {% if mod.game_version %}
+        <p><strong>Game Version:</strong> {{ mod.game_version }}</p>
+      {% endif %}
       <div class="support-links">
         {% if mod.uploader_kofi_link %}
           <a href="{{ mod.uploader_kofi_link }}" target="_blank" rel="noopener">
