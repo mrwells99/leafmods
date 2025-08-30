@@ -7,6 +7,7 @@
   <title>{{ game.name }} Mods - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  <script defer src="{{ url_for('static', filename='js/mods.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body>
 <header>
@@ -33,6 +34,10 @@
 </header>
 <main>
   <h1>{{ game.name }} Mods</h1>
+  <div class="search-bar-container">
+    <input type="text" id="game-search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+  </div>
+  <div class="mod-container" id="game-mod-results"></div>
   {% if mods %}
   <div class="mod-container">
     {% for mod in mods %}
