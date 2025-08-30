@@ -6,8 +6,6 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{{ game.name }} Mods - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
-  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
-  <script defer src="{{ url_for('static', filename='js/mods.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body>
 <header>
@@ -32,19 +30,21 @@
     </nav>
 </div>
 </header>
+
 <main>
   <h1>{{ game.name }} Mods</h1>
+  
   <div class="search-bar-container">
-    <input type="text" id="game-search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+    <input type="text" id="search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
   </div>
-  <div class="mod-container" id="game-mod-results"></div>
+
   {% if mods %}
-  <div class="mod-container">
+  <div class="mod-container" id="mod-results">
     {% for mod in mods %}
     <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
       {% if mod.thumbnail_url %}
       <img loading="lazy"
-          src="{{ mod.thumbnail_url if mod.thumbnail_url else url_for('static', filename='img/placeholder-thumb.webp') }}"
+          src="{{ mod.thumbnail_url }}"
           alt="Thumbnail"
           class="mod-thumbnail">
       {% else %}
@@ -59,7 +59,7 @@
           <div class="mod-description {% if desc|length > 60 %}fade-out{% endif %}">
             {{ desc or "No description provided." }}
           </div>
-          <div class="download-badge inline">{{ mod.downloads or 0 }}⬇</div>
+          <div class="download-badge inline">{{ mod.downloads or 0 }}↓</div>
         </div>
       </div>
     </a>
