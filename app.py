@@ -681,7 +681,7 @@ def game_images(filename):
 @limiter.limit("10 per minute")
 @csrf.exempt
 def login():
-    next_page = request.form.get("next") or request.args.get("next") or url_for("account")
+    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
 
     if request.method == "POST":
@@ -1989,6 +1989,26 @@ def change_password():
         flash("Error sending email. Try again later.", "danger")
     
     return redirect(url_for("account"))
-    
+
+@app.route("/search-game-mods/<int:game_id>")
+def search_game_mods(game_id):
+    q = request.args.get("q")
+    if not q:
+        return jsonify({"mods": []})
+    try:
+        query = q.lower()
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT * FROM mods WHERE game_id = %s AND LOWER(title) LIKE %s ORDER BY downloads DESC", 
+            (game_id, f"%{query}%")
+        )
+        mods = cursor.fetchall()
+        conn.close()
+        return jsonify({"mods": mods})
+    except Exception as e:
+        app.logger.error("Error in game mod search: %s", e)
+        return jsonify({"error": str(e)}), 500
+            
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
