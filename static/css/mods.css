@@ -8,12 +8,20 @@
 
 .mods-overview {
     display: flex;
+    justify-content: space-between;
     flex-direction: row;
+    padding-top: 3rem;
     margin-bottom: 3rem;
     padding-left: 3vw;
+    max-width: 70vw;
     gap: 2rem;
-
 }
+
+.mods-overview-info {
+    display: flex;
+    gap: 2rem;
+}
+
 
 .mods-game-img {
     height: 7rem;
