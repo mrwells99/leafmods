@@ -2009,25 +2009,35 @@ def change_password():
     
     return redirect(url_for("account"))
 
-@app.route("/search-game-mods/<int:game_id>")
-def search_game_mods(game_id):
-    q = request.args.get("q")
-    if not q:
-        return jsonify({"mods": []})
+@app.route('/search_mods')
+def search_mods():
+    query = request.args.get('q')
+    game_id = request.args.get('game_id')
+    
+    if not query or not game_id:
+        return jsonify({'mods': []})
+        
     try:
-        query = q.lower()
+        query = query.lower()
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT * FROM mods WHERE game_id = %s AND LOWER(title) LIKE %s ORDER BY downloads DESC", 
-            (game_id, f"%{query}%")
-        )
+        
+        cursor.execute("""
+            SELECT m.*, u.username as uploader_username 
+            FROM mods m 
+            JOIN users u ON m.uploader_id = u.id 
+            WHERE m.game_id = %s AND LOWER(m.title) LIKE %s 
+            ORDER BY m.downloads DESC
+        """, (game_id, '%' + query + '%'))
+        
         mods = cursor.fetchall()
         conn.close()
-        return jsonify({"mods": mods})
+        
+        return jsonify({'mods': mods})
+        
     except Exception as e:
-        app.logger.error("Error in game mod search: %s", e)
-        return jsonify({"error": str(e)}), 500
+        print("Error in /search_mods route:", e)
+        return jsonify({'error': str(e)}), 500
 
 @app.route("/bookmarks")
 @login_required
