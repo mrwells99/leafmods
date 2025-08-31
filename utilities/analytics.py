@@ -1,34 +1,35 @@
-# /var/www/leafmods/current/utilities/analytics.py
-
-import mysql.connector
+from __future__ import annotations
+import hashlib, json, os, re
 from datetime import datetime
+from flask import request, current_app
+from mysql.connector import connect, Error as MySQLError
 
-def track(event_type, user_id=None, sid_hash=None, mod_id=None, game_id=None,
-          referrer=None, ua_hash=None, ip_hash=None, extra=None, cn=None):
-    """
-    Insert a tracking event into analytics_events.
-    cn: optional MySQL connection (reuse if you have one, else new connection)
-    """
+SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 
-    if cn is None:
-        cn = mysql.connector.connect(
-            user="flaskuser",      # or your DB user
-            password="SuperSaiyan99+",
-            host="127.0.0.1",
-            database="kushmods_db"
-        )
+def _h(s: str | None):
+    if not s: return None
+    import hashlib as _hashlib
+    return _hashlib.sha256(SALT + s.encode("utf-8")).digest()
 
-    cur = cn.cursor()
-    cur.execute("""
-        INSERT INTO analytics_events
-          (ts, event_type, user_id, sid_hash, mod_id, game_id, referrer, ua_hash, ip_hash, extra)
-        VALUES
-          (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        datetime.utcnow(), event_type, user_id, sid_hash, mod_id,
-        game_id, referrer, ua_hash, ip_hash, extra
-    ))
-    cn.commit()
-    cur.close()
-    if cn and cn.is_connected():
-        cn.close()
+def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=None) -> None:
+    """Best-effort, non-blocking analytics insert."""
+    try:
+        ua = (request.headers.get("User-Agent") or "")[:300]
+        ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "")[:100]
+        ref = request.referrer or None
+        if ref:
+            ref = re.sub(r"\?.*$", "", ref)[:500]
+        raw_sid = request.cookies.get(current_app.config.get("SESSION_COOKIE_NAME", "session")) or ""
+        sid_hash = _h(raw_sid) if raw_sid else None
+
+        row = (datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id, ref, _h(ua), _h(ip), json.dumps(extra or {>
+        with connect(**current_app.config["DB_CFG"]) as cn, cn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO analytics_events
+                  (ts,event_type,user_id,sid_hash,mod_id,game_id,referrer,ua_hash,ip_hash,extra)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, row)
+            cn.commit()
+    except (MySQLError, Exception):
+        # swallow errors; analytics should never break requests
+        pass

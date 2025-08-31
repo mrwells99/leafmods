@@ -48,9 +48,6 @@ from flask import Blueprint, request, jsonify
 from utilities.analytics import track
 from admin.analytics_bp import analytics_bp
 from routes.analytics_beacon import beacon_bp
-app.register_blueprint(analytics_bp)
-app.register_blueprint(beacon_bp)
-
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
@@ -79,6 +76,8 @@ app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
 RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
 RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
+app.register_blueprint(analytics_bp)
+app.register_blueprint(beacon_bp)
 
 # trust proxy headers (nginx -> gunicorn)
 from werkzeug.middleware.proxy_fix import ProxyFix
