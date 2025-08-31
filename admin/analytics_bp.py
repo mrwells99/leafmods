@@ -49,7 +49,8 @@ def summary():
     startd, endd = _parse_dates()
     mod_id = _param_int("mod_id")
     game_id = _param_int("game_id")
-    uploader_id = _param_int("uploader_id")
+
+ uploader_id = _param_int("uploader_id")
 
     metrics = {"dau":0, "views":0, "downloads":0, "ctr":0.0, "signups":0, "uploads":0}
     where = "day BETWEEN %s AND %s"
