@@ -2172,3 +2172,154 @@ th {
   align-items: center;
   margin-bottom: 15px;
 }
+
+.bookmark-btn {
+  background: none;
+  border: none;
+  font-size: 1.8em;
+  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 5px;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.bookmark-btn:hover {
+  transform: scale(1.1);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.bookmark-btn.bookmarked {
+  color: #00ff00;
+  text-shadow: 0 0 5px #00ff00;
+}
+
+.bookmarks-container {
+  max-width: 1200px;
+  margin: 40px auto;
+  padding: 20px;
+}
+
+.bookmarked-section {
+  margin-bottom: 60px;
+}
+
+.bookmarked-section h2 {
+  color: #00ff00;
+  margin-bottom: 30px;
+  text-align: center;
+  font-size: 1.8em;
+}
+
+.bookmark-item {
+  position: relative;
+}
+
+.bookmark-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(0, 0, 0, 0.8);
+  border-radius: 5px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.remove-bookmark-btn {
+  background: none;
+  border: none;
+  font-size: 1.2em;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 3px;
+  transition: transform 0.2s ease;
+}
+
+.remove-bookmark-btn:hover {
+  transform: scale(1.2);
+  background: rgba(255, 0, 0, 0.2);
+}
+
+.bookmark-date {
+  color: #888;
+  font-size: 0.7em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bookmark-form {
+  display: inline;
+  margin: 0;
+}
+
+.bookmark-game-form, 
+.bookmark-mod-form {
+  display: inline;
+}
+
+.empty-bookmarks {
+  text-align: center;
+  padding: 80px 20px;
+  color: #888;
+}
+
+.empty-icon {
+  font-size: 4em;
+  margin-bottom: 20px;
+}
+
+.empty-bookmarks h2 {
+  color: #fff;
+  margin-bottom: 15px;
+}
+
+.empty-bookmarks p {
+  margin-bottom: 30px;
+}
+
+.empty-bookmarks .btn {
+  display: inline-block;
+  background: #00ff00;
+  color: #000;
+  padding: 10px 20px;
+  text-decoration: none;
+  border-radius: 5px;
+  font-weight: bold;
+  transition: background 0.3s;
+}
+
+.empty-bookmarks .btn:hover {
+  background: #00cc00;
+}
+
+.mod-game-name {
+  font-size: 0.85em;
+  color: #00ff00;
+  margin-bottom: 5px;
+  font-weight: normal;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .game-header {
+    flex-direction: column;
+    gap: 15px;
+    text-align: center;
+  }
+  
+  .mod-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  
+  .bookmark-actions {
+    position: static;
+    background: none;
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+}
