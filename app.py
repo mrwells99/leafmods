@@ -39,7 +39,6 @@ from jinja2 import TemplateNotFound
 from flask_wtf.csrf import CSRFError
 from flask import current_app
 import logging, smtplib, ssl
-from __future__ import annotations
 import hashlib, json, os, re
 from datetime import datetime
 from urllib.parse import urlparse
@@ -47,6 +46,11 @@ from flask import request, current_app
 from mysql.connector import connect, Error as MySQLError
 from flask import Blueprint, request, jsonify
 from utilities.analytics import track
+from static.python.analytics_bp import analytics_bp
+from routes.analytics_beacon import beacon_bp
+app.register_blueprint(analytics_bp)
+app.register_blueprint(beacon_bp)
+
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
@@ -170,7 +174,7 @@ def edit_mod(mod_id):
     # ... apply edits ...
     track("edit", user_id=current_user.id, mod_id=mod_id)
     return redirect(url_for("mod_detail", mod_id=mod_id))
-    
+
 @beacon_bp.post("/api/analytics/beacon")
 def analytics_beacon():
     data = request.get_json(silent=True) or {}
