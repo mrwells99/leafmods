@@ -46,7 +46,7 @@ from flask import request, current_app
 from mysql.connector import connect, Error as MySQLError
 from flask import Blueprint, request, jsonify
 from utilities.analytics import track
-from static.python.analytics_bp import analytics_bp
+from admin.analytics_bp import analytics_bp
 from routes.analytics_beacon import beacon_bp
 app.register_blueprint(analytics_bp)
 app.register_blueprint(beacon_bp)
