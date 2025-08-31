@@ -30,6 +30,10 @@
         </nav>
     </div>
   </header>
+    <nav class="admin-subnav">
+      <a href="/admin">Admin</a>
+      <a href="/admin/analytics" class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
+    </nav>
   <h1>🛠️ Admin Panel</h1>
   <p>Welcome, {{ current_user.username }}</p>
   <div class="search-bar-container">

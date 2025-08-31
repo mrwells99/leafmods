@@ -30,8 +30,4 @@ NOT COMPLETE:
 ClamAV RAM: Your logs show ClamAV is failing or timing out. You need to upgrade server RAM to 4GB minimum for reliable scanning of large files
 DB security: Need to verify your MySQL user has minimal permissions (only INSERT/SELECT/UPDATE/DELETE on specific tables, not DROP/CREATE/ALTER)
 
-server backups
-
-Bookmarks
-
-limit flaskuser permissions in mysql
+Community
