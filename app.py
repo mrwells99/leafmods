@@ -42,7 +42,7 @@ import logging, smtplib, ssl
 # ---------------------------
 # Env & App Setup
 # ---------------------------
-BASE_DIR = os.path.abspath(os.path.dirname(file)) if "file" in globals() else os.getcwd()
+BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
 server_env = "/etc/leafmods.env"
 local_env = os.path.join(BASE_DIR, ".env")
@@ -153,23 +153,18 @@ import bleach
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
-    # Optional: rely on global CSRFProtect to raise CSRFError before we get here.
-    # If you want to keep manual validation, it's fine too:
-    try:
-        validate_csrf(request.form.get("csrf_token"))
-    except Exception as e:
-        app.logger.error(f"🔎 CSRF debug (comment): {e}")
-        msg = "Your session/token is invalid or expired. Refresh and try again."
+    raw = request.form.get("comment", "").strip()
+    
+    if not raw:
         if _wants_json():
-            return jsonify({"ok": False, "error": msg}), 400
-        flash(msg, "danger")
+            return jsonify({"ok": False, "error": "Comment cannot be empty."}), 400
+        flash("Comment cannot be empty.", "warning")
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
-
-    # 🔧 Read the ACTUAL field name from the form
-    raw = (request.form.get("comment") or request.form.get("content") or "").strip()
+    
     content = bleach.clean(raw, tags=[], attributes={}, strip=True)
-
-    # Optional: run your content filter
+    content = content.replace('\n', '<br>')
+    content = content.replace('\r\n', '<br>')
+    
     ok_clean, reason = is_comment_clean(content)
     if not ok_clean:
         if _wants_json():
@@ -177,22 +172,21 @@ def post_comment(mod_id):
         flash(reason, "warning")
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-    parent_id = request.form.get("parent_id") or None
-
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-        # 🔧 Use your actual table & column names
         cur.execute(
             """
-            INSERT INTO mod_comments (mod_id, user_id, comment, parent_id, created_at, likes)
-            VALUES (%s, %s, %s, %s, NOW(), 0)
+            INSERT INTO mod_comments (mod_id, user_id, comment, created_at, likes)
+            VALUES (%s, %s, %s, NOW(), 0)
             """,
-            (mod_id, current_user.id, content, parent_id),
+            (mod_id, current_user.id, content),
         )
         conn.commit()
+        app.logger.info(f"Comment inserted for mod {mod_id}")
+        
     except Exception as e:
-        app.logger.exception("💥 Failed to insert comment")
+        app.logger.exception("Failed to insert comment")
         msg = "Couldn't post comment. Try again."
         if _wants_json():
             return jsonify({"ok": False, "error": msg}), 500
@@ -200,7 +194,8 @@ def post_comment(mod_id):
         return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
     finally:
         try:
-            cur.close(); conn.close()
+            cur.close()
+            conn.close()
         except Exception:
             pass
 
@@ -208,6 +203,20 @@ def post_comment(mod_id):
         return jsonify({"ok": True, "message": "Comment posted."}), 201
     flash("Comment posted!", "success")
     return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+
+# Update your content filter to handle <br> tags:
+def is_comment_clean(comment):
+    # Remove <br> tags for content checking since we added them
+    check_content = comment.replace('<br>', '\n').lower()
+    
+    if len(check_content.strip()) < MIN_COMMENT_LENGTH:
+        return False, "Comment too short. Add more detail."
+    
+    for banned in BANNED_KEYWORDS:
+        if banned in check_content:
+            return False, f"Comment contains restricted content."
+    
+    return True, None
 
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
@@ -340,22 +349,6 @@ def is_strong_password(pw):
         and re.search(r"[^\w\s]", pw)
     )
 
-def verify_recaptcha(token: str) -> bool:
-    if not token:
-        return False
-    try:
-        r = requests.post(
-            "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": RECAPTCHA_SECRET_KEY.strip(), "response": token.strip()},
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            timeout=10,
-        )
-        result = r.json()
-        print(f"DEBUG: Google API response: {result}")
-        return bool(result.get("success"))
-    except Exception as e:
-        print(f"DEBUG: reCAPTCHA error: {e}")
-        return False
 
 def mask_email(email):
     try:
@@ -570,13 +563,6 @@ def save_web_images(file_storage, out_remote_prefix):
             except Exception:
                 pass
 
-
-import os, json, requests, logging
-from flask import request, current_app
-
-RECAPTCHA_ENABLED = os.getenv("RECAPTCHA_ENABLED", "true").lower() == "true"
-RECAPTCHA_SECRET  = os.getenv("RECAPTCHA_SECRET_KEY", "")
-
 import os, json, requests
 from flask import request, current_app
 
@@ -691,12 +677,11 @@ def home():
 def game_images(filename):
     return send_from_directory(os.path.join(app.static_folder, "img/games"), filename)
 
-# -------- Login / Register (with pending verification) --------
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("10 per minute")
 @csrf.exempt
 def login():
-    next_page = request.form.get("next") or request.args.get("next") or url_for("account")
+    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
 
     if request.method == "POST":
@@ -707,13 +692,15 @@ def login():
         current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
 
         ok, meta = verify_recaptcha(recaptcha_token)
-        current_app.logger.info("reCAPTCHA verify: ok=%s meta=%s", ok, {k: meta.get(k) for k in ("hostname","error-codes","score","action") if isinstance(meta, dict)})
-
-        ok, meta = verify_recaptcha(recaptcha_token)
-        if not recaptcha_token or not ok:
+        if not recaptcha_token:
+            error = "Please complete the reCAPTCHA."
+        elif not ok:
             error = "reCAPTCHA verification failed. Try again."
-        return render_template("login.html", error=error)
 
+        if error:
+            return render_template("login.html", error=error)
+
+        # ✅ Only reach here if captcha OK — now do auth
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
@@ -741,121 +728,203 @@ def login():
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
 def register():
-    if request.method == "POST":
-        username = request.form["username"].strip()
-        email = request.form["email"].strip().lower()
-        password = request.form["password"]
-        confirm_password = request.form["confirm_password"]
-        recaptcha_token = request.form.get("g-recaptcha-response")
+    """
+    Registration with single reCAPTCHA verify, full validation,
+    and duplicate handling across both users and pending_registrations
+    for *email* and *username*.
+    """
+    import logging, traceback
+    from mysql.connector import IntegrityError
 
-        if not recaptcha_token or not verify_recaptcha(recaptcha_token):
+    app.logger.setLevel(logging.DEBUG)
+
+    if request.method == "GET":
+        app.logger.debug("GET /register UA=%s", request.headers.get("User-Agent"))
+        return render_template("login.html")
+
+    try:
+        app.logger.debug("POST /register form_keys=%s", list(request.form.keys()))
+        username = (request.form.get("username") or "").strip()
+        email    = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        confirm  = request.form.get("confirm_password") or ""
+        rc_token = request.form.get("g-recaptcha-response")
+
+        # ---- reCAPTCHA (call ONCE)
+        rc_raw = verify_recaptcha(rc_token)
+        if isinstance(rc_raw, tuple):
+            rc_ok = bool(rc_raw[0]); rc_payload = rc_raw[1] if len(rc_raw) > 1 else None
+        elif isinstance(rc_raw, dict):
+            rc_ok = bool(rc_raw.get("success")); rc_payload = rc_raw
+        else:
+            rc_ok = bool(rc_raw); rc_payload = None
+        app.logger.info("reCAPTCHA verify once: ok=%s payload=%r", rc_ok, rc_payload)
+
+        if not rc_token or not rc_ok:
             flash("reCAPTCHA verification failed. Try again.", "danger")
             return redirect(url_for("register"))
 
+        # ---- Validation
         if len(username) < 6:
-            flash("Username must be at least 6 characters long.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Username must be at least 6 characters long.", "danger"); return redirect(url_for("register"))
         if not re.match(r"^[a-zA-Z0-9_]+$", username):
-            flash("Username can only contain letters, numbers, and underscores.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Username can only contain letters, numbers, and underscores.", "danger"); return redirect(url_for("register"))
         banned_usernames = [
             "admin","moderator","staff","support","system","owner","leafmods","kushmods",
             "fuck","shit","bitch","nigg","cunt","modmail","report","official","nazi",
             "hitler","porn","xxx","sex","root","superuser","webmaster","team","slave"
         ]
         if any(b in username.lower() for b in banned_usernames):
-            flash("Username contains restricted words. Try something else.", "danger")
-            return redirect(url_for("register"))
-
-        if password != confirm_password:
-            flash("Passwords do not match.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Username contains restricted words. Try something else.", "danger"); return redirect(url_for("register"))
+        if password != confirm:
+            flash("Passwords do not match.", "danger"); return redirect(url_for("register"))
         if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
-            flash("Please enter a valid email address.", "danger")
-            return redirect(url_for("register"))
-
+            flash("Please enter a valid email address.", "danger"); return redirect(url_for("register"))
         if not is_strong_password(password):
-            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
-            return redirect(url_for("register"))
+            flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger"); return redirect(url_for("register"))
 
+        # ---- DB checks (users + pending)
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
+        app.logger.debug("DB connected")
 
-        # opportunistic cleanup (guard against NULL)
-        cursor.execute("DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()")
+        # Clean up expired
+        cursor.execute(
+            "DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()"
+        )
 
-        # hard-bans
+        # Hard bans
         cursor.execute(
             "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
             (email, username),
         )
         if cursor.fetchone():
-            conn.close()
-            flash("This email or username is banned and cannot be used.")
+            cursor.close(); conn.close()
+            flash("This email or username is banned and cannot be used.", "danger")
             return redirect(url_for("register"))
 
-        # duplicates
+        # Existing real users
         cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
         if cursor.fetchone():
-            conn.close()
+            cursor.close(); conn.close()
             flash("Username already taken.", "danger")
             return redirect(url_for("register"))
 
         cursor.execute("SELECT 1 FROM users WHERE email=%s", (email,))
         if cursor.fetchone():
-            conn.close()
+            cursor.close(); conn.close()
             flash("Email already registered.", "danger")
             return redirect(url_for("register"))
 
-        # create/update pending row
+        # Pending by email and by username
+        cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
+        pending_by_email = cursor.fetchone()
+
+        # Might be a different email already holding this username
+        cursor.execute("SELECT * FROM pending_registrations WHERE username=%s", (username,))
+        pending_by_username = cursor.fetchone()
+
+        # If another email reserved this username, block with friendly message
+        if pending_by_username and (not pending_by_email or pending_by_username["id"] != pending_by_email.get("id")):
+            # If it's the same row (same email+username), we’ll just reuse it below.
+            if pending_by_username["email"].lower() != email:
+                cursor.close(); conn.close()
+                flash("Username already taken.", "danger")
+                return redirect(url_for("register"))
+
         pw_hash = bcrypt.generate_password_hash(password).decode("utf-8")
 
-        cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
-        pending = cursor.fetchone()
+        try:
+            if pending_by_email:
+                # Reuse same email row
+                app.logger.debug("Updating existing pending (by email) id=%s", pending_by_email["id"])
+                cursor.execute(
+                    """
+                    UPDATE pending_registrations
+                       SET username=%s,
+                           password_hash=%s,
+                           token_hash='',
+                           sent_at=UTC_TIMESTAMP(),
+                           expires_at=UTC_TIMESTAMP()
+                     WHERE id=%s
+                    """,
+                    (username, pw_hash, pending_by_email["id"]),
+                )
+                conn.commit()
+                pending_id = pending_by_email["id"]
 
-        if pending:
-            # Set placeholder timestamps to satisfy NOT NULL; will be overwritten in send_verification_email_pending
-            cursor.execute(
-                """
-                UPDATE pending_registrations
-                SET username=%s,
-                    password_hash=%s,
-                    token_hash='',
-                    sent_at=UTC_TIMESTAMP(),
-                    expires_at=UTC_TIMESTAMP()
-                WHERE id=%s
-                """,
-                (username, pw_hash, pending["id"]),
-            )
-            conn.commit()
-            pending_id = pending["id"]
-        else:
-            # Provide sent_at/expires_at on insert too (same reason)
-            cursor.execute(
-                """
-                INSERT INTO pending_registrations
-                    (email, username, password_hash, token_hash, sent_at, expires_at)
-                VALUES
-                    (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
-                """,
-                (email, username, pw_hash, ""),
-            )
-            conn.commit()
-            pending_id = cursor.lastrowid
+            elif pending_by_username:
+                # Same username row exists (and email matches if we didn’t early-return above)
+                app.logger.debug("Rebinding username row to this email (id=%s)", pending_by_username["id"])
+                cursor.execute(
+                    """
+                    UPDATE pending_registrations
+                       SET email=%s,
+                           password_hash=%s,
+                           token_hash='',
+                           sent_at=UTC_TIMESTAMP(),
+                           expires_at=UTC_TIMESTAMP()
+                     WHERE id=%s
+                    """,
+                    (email, pw_hash, pending_by_username["id"]),
+                )
+                conn.commit()
+                pending_id = pending_by_username["id"]
 
-        # send verification email (this sets real token_hash/sent_at/expires_at)
+            else:
+                # Fresh insert
+                app.logger.debug("Creating new pending row")
+                cursor.execute(
+                    """
+                    INSERT INTO pending_registrations
+                        (email, username, password_hash, token_hash, sent_at, expires_at)
+                    VALUES
+                        (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                    """,
+                    (email, username, pw_hash, ""),
+                )
+                conn.commit()
+                pending_id = cursor.lastrowid
+
+        except IntegrityError as e:
+            # Race-condition fallback (unique email/username collided between checks and insert/update)
+            app.logger.warning("IntegrityError during pending upsert: %s", e)
+            # Re-check owner of the clashing username/email to craft the right message
+            cursor.execute("SELECT email FROM pending_registrations WHERE username=%s", (username,))
+            row_u = cursor.fetchone()
+            if row_u and row_u["email"].lower() != email:
+                cursor.close(); conn.close()
+                flash("Username already taken.", "danger")
+                return redirect(url_for("register"))
+
+            cursor.execute("SELECT username FROM pending_registrations WHERE email=%s", (email,))
+            row_e = cursor.fetchone()
+            if row_e and row_e["username"].lower() != username.lower():
+                cursor.close(); conn.close()
+                flash("This email is already pending with a different username. Use that username or wait a minute and try again.", "danger")
+                return redirect(url_for("register"))
+
+            # If it’s actually ours, just proceed by reading the row back
+            cursor.execute("SELECT id FROM pending_registrations WHERE email=%s", (email,))
+            row = cursor.fetchone()
+            pending_id = row["id"] if row else None
+
+        # Fetch the row for email send
         cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
         pending_row = cursor.fetchone()
-        conn.close()
+        cursor.close(); conn.close()
 
+        app.logger.debug("Calling send_verification_email_pending for id=%s email=%s", pending_id, email)
         ok = send_verification_email_pending(pending_row)
         if not ok:
             flash("We saved your sign-up, but couldn’t send the email right now. Use ‘Resend email’ in a few minutes.", "warning")
+
         return redirect(url_for("verify_bp.verify_sent", email=email))
-    return render_template("login.html")
+
+    except Exception:
+        app.logger.error("REGISTER 500:\n%s", traceback.format_exc())
+        flash("Something went wrong while creating your account. Please try again.", "danger")
+        return render_template("login.html"), 500
 
 @verify_bp.route("/resend-pending", methods=["POST"])
 @limiter.limit("3 per hour")
@@ -1165,6 +1234,7 @@ def upload():
         mod_file = request.files.get("mod_file")
         thumbnail_file = request.files.get("thumbnail")
         gallery_files = request.files.getlist("gallery_images")
+        game_version = bleach.clean(request.form.get("game_version", "").strip(), tags=[], attributes={}, strip=True)
 
         if not mod_file or not mod_file.filename.lower().endswith(".zip"):
             return jsonify({"ok": False, "error": "Only .zip files are allowed!"}), 400
@@ -1248,10 +1318,10 @@ def upload():
 
         cursor.execute(
             """
-            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url, scan_status, version, file_hash)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url, scan_status, version, game_version, file_hash)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """,
-            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url, "safe", version, file_hash),
+            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url, "safe", version, game_version, file_hash),
         )
         mod_id = cursor.lastrowid
 
@@ -1411,11 +1481,13 @@ def edit_mod(mod_id):
         dependencies = bleach.clean(request.form.get("dependencies", "").strip(), tags=[], attributes={}, strip=True)
         mod_file = request.files.get("mod_file")
         thumbnail = request.files.get("thumbnail")
+        game_version = bleach.clean(request.form.get("game_version", "").strip(), tags=[], attributes={}, strip=True)
 
         update_fields = {
             "title": title,
             "description": description,
             "version": version,
+            "game_version": game_version,
             "tags": tags_text,
             "dependencies": dependencies,
         }
@@ -1538,44 +1610,6 @@ def account():
         upload_count=upload_count, download_total=download_total,
         user_has_mods=(mod_count > 0)
     )
-
-@app.route("/change-password", methods=["GET", "POST"])
-@login_required
-def change_password():
-    if request.method == "POST":
-        current_pw = request.form["current_password"]
-        new = request.form["new_password"]
-        confirm = request.form["confirm_password"]
-
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT password_hash FROM users WHERE id=%s", (current_user.id,))
-        row = cursor.fetchone()
-
-        if not row or not bcrypt.check_password_hash(row["password_hash"], current_pw):
-            flash("Current password is incorrect.", "danger")
-            conn.close()
-            return redirect(url_for("change_password"))
-
-        if new != confirm:
-            flash("New passwords do not match.", "danger")
-            conn.close()
-            return redirect(url_for("change_password"))
-
-        if not is_strong_password(new):
-            flash("New password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger")
-            conn.close()
-            return redirect(url_for("change_password"))
-
-        new_hash = bcrypt.generate_password_hash(new).decode("utf-8")
-        cursor.execute("UPDATE users SET password_hash=%s WHERE id=%s", (new_hash, current_user.id))
-        conn.commit()
-        conn.close()
-
-        flash("Password updated successfully.", "success")
-        return redirect(url_for("account"))
-
-    return render_template("change_password.html")
 
 @app.route("/user/<username>")
 def user_profile(username):
@@ -1779,5 +1813,202 @@ def set_paypal_link():
 # register blueprint first
 app.register_blueprint(verify_bp)
 
+# Replace your existing password routes with these:
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+@limiter.limit("5 per hour")
+@csrf.exempt
+def forgot_password():
+    """Password reset request - for logged-out users"""
+    if request.method == "GET":
+        return render_template("forgot_password.html")
+    
+    email = (request.form.get("email") or "").strip().lower()
+    
+    if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
+        flash("Please enter a valid email address.", "danger")
+        return redirect(url_for("forgot_password"))
+    
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT id, username, email FROM users WHERE email=%s", (email,))
+    user = cur.fetchone()
+    
+    # Always show success message to prevent email enumeration
+    success_msg = "If that email exists in our system, we've sent you a password reset link."
+    
+    if user:
+        # Generate reset token using your existing function
+        raw_token, token_hash = make_verification_token()
+        expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
+        
+        cur.execute(
+            "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
+            (token_hash, expires, user["id"])
+        )
+        conn.commit()
+        
+        # Send reset email using your existing Mailjet function
+        reset_link = f"{BASE_URL}/reset-password?uid={user['id']}&token={raw_token}"
+        subject = f"Reset your {SITE_NAME} password"
+        html_body = f"""
+        <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+            <h2>Reset your password</h2>
+            <p>Hi {user['username']},</p>
+            <p>You requested a password reset for your {SITE_NAME} account. Click the button below:</p>
+            <p><a href="{reset_link}" style="background:#dc2626;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block;">Reset Password</a></p>
+            <p>Or copy this link: <code>{reset_link}</code></p>
+            <p><strong>This link expires in 2 hours.</strong></p>
+            <p>If you didn't request this, ignore this email.</p>
+            <hr><small>Replies go to Admin@leafmods.com</small>
+        </div>
+        """
+        
+        send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
+        current_app.logger.info(f"Password reset sent to {email}")
+    
+    conn.close()
+    flash(success_msg, "success")
+    return redirect(url_for("forgot_password"))
+
+@app.route("/reset-password", methods=["GET", "POST"])
+@csrf.exempt
+def reset_password():
+    """Handle password reset with token"""
+    uid = request.args.get("uid", type=int)
+    token = request.args.get("token", type=str)
+    
+    if not uid or not token:
+        flash("Invalid password reset link.", "danger")
+        return redirect(url_for("login"))
+    
+    # Verify token
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    
+    cur.execute(
+        "SELECT id, username, email, password_reset_hash, password_reset_expires FROM users WHERE id=%s", 
+        (uid,)
+    )
+    user = cur.fetchone()
+    
+    if not user or not user.get("password_reset_hash"):
+        conn.close()
+        flash("Invalid or expired password reset link.", "danger")
+        return redirect(url_for("login"))
+    
+    if user["password_reset_hash"] != token_hash:
+        conn.close()
+        flash("Invalid password reset token.", "danger")
+        return redirect(url_for("login"))
+    
+    if user.get("password_reset_expires") and dt.datetime.utcnow() > user["password_reset_expires"]:
+        conn.close()
+        flash("Password reset link has expired.", "danger")
+        return redirect(url_for("forgot_password"))
+    
+    if request.method == "GET":
+        conn.close()
+        return render_template("reset_password.html", user=user)
+    
+    # POST: Process password reset
+    new_password = request.form.get("new_password", "")
+    confirm_password = request.form.get("confirm_password", "")
+    
+    if new_password != confirm_password:
+        conn.close()
+        flash("Passwords do not match.", "danger")
+        return render_template("reset_password.html", user=user)
+    
+    if not is_strong_password(new_password):
+        conn.close()
+        flash("Password must be at least 8 chars, include uppercase, number & symbol.", "danger")
+        return render_template("reset_password.html", user=user)
+    
+    # Update password and clear reset token
+    new_hash = bcrypt.generate_password_hash(new_password).decode("utf-8")
+    cur.execute(
+        "UPDATE users SET password_hash=%s, password_reset_hash=NULL, password_reset_expires=NULL WHERE id=%s",
+        (new_hash, uid)
+    )
+    conn.commit()
+    conn.close()
+    
+    flash("Your password has been reset successfully! You can now log in.", "success")
+    return redirect(url_for("login"))
+
+@app.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    """Send password reset email to logged-in user (same secure flow)"""
+    if request.method == "GET":
+        return render_template("change_password_request.html")
+    
+    # Generate reset token for current user
+    raw_token, token_hash = make_verification_token()
+    expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
+    
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT email, username FROM users WHERE id=%s", (current_user.id,))
+    user = cur.fetchone()
+    
+    cur.execute(
+        "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
+        (token_hash, expires, current_user.id)
+    )
+    conn.commit()
+    conn.close()
+    
+    # Send email
+    reset_link = f"{BASE_URL}/reset-password?uid={current_user.id}&token={raw_token}"
+    subject = f"Change your {SITE_NAME} password"
+    html_body = f"""
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+        <h2>Change your password</h2>
+        <p>Hi {user['username']},</p>
+        <p>You requested to change your password. Click below:</p>
+        <p><a href="{reset_link}" style="background:#00ff00;color:#000;padding:12px 20px;border-radius:8px;text-decoration:none;">Change Password</a></p>
+        <p>Or copy: <code>{reset_link}</code></p>
+        <p><strong>Link expires in 2 hours.</strong></p>
+        <hr><small>Replies go to Admin@leafmods.com</small>
+    </div>
+    """
+    
+    # Add debug logging
+    current_app.logger.info(f"MAILJET_API_KEY present: {bool(os.getenv('MAILJET_API_KEY'))}")
+    current_app.logger.info(f"BASE_URL: {BASE_URL}")
+    
+    send_success = send_email(user["email"], subject, html_body, f"Change password: {reset_link}")
+    current_app.logger.info(f"Email send attempt - Success: {send_success}")
+    
+    if send_success:
+        flash("We've sent you an email with a link to change your password.", "success")
+    else:
+        flash("Error sending email. Try again later.", "danger")
+    
+    return redirect(url_for("account"))
+
+@app.route("/search-game-mods/<int:game_id>")
+def search_game_mods(game_id):
+    q = request.args.get("q")
+    if not q:
+        return jsonify({"mods": []})
+    try:
+        query = q.lower()
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT * FROM mods WHERE game_id = %s AND LOWER(title) LIKE %s ORDER BY downloads DESC", 
+            (game_id, f"%{query}%")
+        )
+        mods = cursor.fetchall()
+        conn.close()
+        return jsonify({"mods": mods})
+    except Exception as e:
+        app.logger.error("Error in game mod search: %s", e)
+        return jsonify({"error": str(e)}), 500
+        
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")

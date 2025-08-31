@@ -1880,3 +1880,22 @@ th {
 .support-icon:hover {
   transform: scale(1.1);
 }
+
+.error-msg {
+    background: #ff4444;
+    color: white;
+    padding: 10px;
+    border-radius: 5px;
+    margin-bottom: 15px;
+    text-align: center;
+}
+
+.success-msg {
+    background: #00ff00;
+    color: black;
+    padding: 10px;
+    border-radius: 5px;
+    margin-bottom: 15px;
+    text-align: center;
+    font-weight: bold;
+}

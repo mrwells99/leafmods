@@ -74,6 +74,9 @@
       {% if mod.version %}
         <p><strong>Version:</strong> {{ mod.version }}</p>
       {% endif %}
+            {% if mod.game_version %}
+        <p><strong>Game Version:</strong> {{ mod.game_version }}</p>
+      {% endif %}
       <div class="support-links">
         {% if mod.uploader_kofi_link %}
           <a href="{{ mod.uploader_kofi_link }}" target="_blank" rel="noopener">
@@ -97,6 +100,7 @@
       </a>
     </div>
   </div>
+
 <div class="comment-section">
   <h2><span class="emoji">💬</span> Comments</h2>
   <div class="comments-list">
@@ -110,7 +114,8 @@
           </strong>
           <span class="timestamp">{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
         </div>
-        <div class="comment-body">{{ c.comment }}</div>
+        <!-- Use |safe to render <br> tags, since we sanitized the content server-side -->
+        <div class="comment-body">{{ c.comment|safe }}</div>
         <form method="POST" action="{{ url_for('toggle_comment_like', comment_id=c.id) }}" class="like-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if c.id in liked_comments %}
@@ -128,13 +133,18 @@
   {% if current_user.is_authenticated %}
   <form method="POST" action="{{ url_for('post_comment', mod_id=mod.id) }}" class="comment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <textarea name="comment" rows="4" placeholder="Write something cool..." required></textarea>
+    <textarea 
+      name="comment" 
+      rows="4" 
+      placeholder="Write something cool... (Press Enter for line breaks)" 
+      required></textarea>
     <button type="submit" class="comment-btn">Post Comment</button>
   </form>
   {% else %}
   <p class="login-prompt"><a href="{{ url_for('login', next=request.path) }}">Log in</a> to post a comment.</p>
   {% endif %}
 </div>
+
 <footer>
   <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>

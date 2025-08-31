@@ -51,14 +51,18 @@
         <div>(modder favorite nmbr)</div>
       </div>
     </div>
+    <div class="search-bar-container">
+      <input type="text" id="search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+    </div>
   </div>
+    
   {% if mods %}
-  <div class="mod-container">
+  <div class="mod-container" id="mod-results">
     {% for mod in mods %}
     <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
       {% if mod.thumbnail_url %}
       <img loading="lazy"
-          src="{{ mod.thumbnail_url if mod.thumbnail_url else url_for('static', filename='img/placeholder-thumb.webp') }}"
+          src="{{ mod.thumbnail_url }}"
           alt="Thumbnail"
           class="mod-thumbnail">
       {% else %}
