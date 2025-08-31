@@ -48,23 +48,28 @@
   <div class="mods-main">
   {% set slug = (game.name or 'unknown') | slugify %}
     <div class="mods-overview">
-      <div class="mods-overview-left">
-      <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}" class="mods-game-img">
-    </div>
-    <div class="mods-overview-right">
-      <div class="mods-overview-right-top">
-        <h1 class="mods-h1">{{ game.name }} Mods</h1>
+      <div class="mods-overview-info">
+        <div class="mods-overview-left">
+        <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}" class="mods-game-img">
       </div>
-      <div class="mods-overview-right-bottom">
-        <div>(nmbr of mods)</div>
-        <span>&#65372</span>
-        <div> {{ game.total_downloads or 0 }} ⬇</div>
-        <span>&#65372</span>
-        <div>(bookmark nmbr)</div>
+      <div class="mods-overview-right">
+        <div class="mods-overview-right-top">
+          <h1 class="mods-h1">{{ game.name }} Mods</h1>
+        </div>
+        <div class="mods-overview-right-bottom">
+          <div>(nmbr of mods)</div>
+          <span>&#65372</span>
+          <div> {{ game.total_downloads or 0 }} ⬇</div>
+          <span>&#65372</span>
+          <div>(bookmark nmbr)</div>
+        </div>
       </div>
     </div>
     <div class="search-bar-container">
       <input type="text" id="search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+    </div>
+    <div>
+      
     </div>
   </div>
     
