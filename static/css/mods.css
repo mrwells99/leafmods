@@ -8,16 +8,19 @@
 
 .mods-overview {
     display: flex;
+    flex-direction: row;
     margin-bottom: 3rem;
     padding-left: 3vw;
     gap: 2rem;
 }
+/*
 .mods-overview .mods-overview-left, .mods-overview .mods-overview-right {
     display: flex;
     flex-direction: row;
     justify-content: center;
     align-items: center;
 }
+    */
 
 .mods-game-img {
     height: 7rem;
@@ -39,6 +42,23 @@
 .mods-overview-right {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 2rem;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.mods-overview-right-top {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.mods-overview-right-bottom {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+.mods-overview-right-bottom span {
+    color: rgb(37, 107, 5);
 }
