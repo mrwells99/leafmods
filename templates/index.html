@@ -42,14 +42,20 @@
         </div>
         <div class="game-container" id="game-results">
             {% for game in games %}
-                {% set slug = (game.name or 'unknown') | slugify %}
-                <div class="game-card" data-type="game" data-name="{{ game.name | lower }}">
-                    <a href="{{ url_for('mods', game_id=game.id) }}">
-                        <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}">
-                        <h3>{{ game.name or 'Unknown Game' }}</h3>
-                        <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
-                    </a>
-                </div>
+              {% set slug = (game.name or 'unknown') | slugify %}
+              <div class="game-card" data-type="game" data-name="{{ game.name | lower }}">
+                <a href="{{ url_for('mods', game_id=game.id) }}">
+                  <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}">
+                  <h3>{{ game.name or 'Unknown Game' }}</h3>
+                  <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
+                </a>
+                {% if current_user.is_authenticated %}
+                  <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="tile-bookmark-btn" title="Bookmark this game">📖</button>
+                  </form>
+                {% endif %}
+              </div>
             {% endfor %}
         </div>
         <div class="mod-container" id="mod-results"></div>
@@ -60,31 +66,6 @@
     <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
 <script>
-/* Slugify exactly like server (hyphens, collapse runs, trim) */
-function slugifyHyphen(name) {
-  try {
-    // de-accent then lower
-    name = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
-  } catch (e) {}
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')   // non-alnum -> -
-    .replace(/^-+|-+$/g, '')       // trim -
-    .replace(/-+/g, '-');          // collapse ---
-}
-
-/* Use thumbnail_url as-is if absolute or already /-rooted; else assume it's under /static/ */
-function normalizeThumbURL(u) {
-  if (!u) return null;
-  // B2 URLs are already complete, just return them
-  return u;
-}
-
-/* tiny debounce helper */
-function debounce(fn, delay) {
-  let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('search-input');
   const gameResults = document.getElementById('game-results');
@@ -111,11 +92,19 @@ document.addEventListener('DOMContentLoaded', () => {
       // ===== GAMES =====
       gameResults.innerHTML = '';
       data.games.forEach(game => {
-        const slug = slugifyHyphen(game.name || '');  // <-- match server
+        const slug = slugifyHyphen(game.name || '');
         const el = document.createElement('div');
         el.className = 'game-card';
         el.setAttribute('data-type', 'game');
         el.setAttribute('data-name', (game.name || '').toLowerCase());
+
+        // Check if user is authenticated for bookmark button
+        const isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+        const bookmarkBtn = isAuthenticated ? 
+          `<form method="POST" action="/bookmark_game/${game.id}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="tile-bookmark-btn" title="Bookmark this game">📖</button>
+          </form>` : '';
 
         el.innerHTML = `
           <a href="/mods/${game.id}">
@@ -126,6 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <h3>${game.name}</h3>
             <div class="download-badge absolute">${game.total_downloads || 0}⬇</div>
           </a>
+          ${bookmarkBtn}
         `;
         gameResults.appendChild(el);
       });
@@ -145,13 +135,30 @@ document.addEventListener('DOMContentLoaded', () => {
                   onerror="this.onerror=null;this.src='/static/img/placeholder-thumb.webp';">`
           : `<div class="mod-thumbnail mod-thumb-placeholder">No image</div>`;
 
-        const cardHTML = template
-          .replace(/__ID__/g, mod.id)
-          .replace('__THUMBNAIL__', thumbnailHTML)
-          .replace('__TITLE__', mod.title)
-          .replace('__DESC__', desc || "No description provided.")
-          .replace('__DESC_CLASS__', descClass)
-          .replace('__DOWNLOADS__', mod.downloads || 0);
+        const isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+        const bookmarkBtn = isAuthenticated ? 
+          `<form method="POST" action="/bookmark_mod/${mod.id}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">📖</button>
+          </form>` : '';
+
+        const cardHTML = `
+          <div class="mod-card-wrapper">
+            <a href="/mod/${mod.id}" class="mod-card">
+              ${thumbnailHTML}
+              <div class="mod-footer">
+                <div class="mod-title">${mod.title}</div>
+                <div class="mod-bottom-row">
+                  <div class="mod-description ${descClass}">
+                    ${desc || "No description provided."}
+                  </div>
+                  <div class="download-badge inline">${mod.downloads || 0}⬇</div>
+                </div>
+              </div>
+            </a>
+            ${bookmarkBtn}
+          </div>
+        `;
 
         modResults.insertAdjacentHTML('beforeend', cardHTML);
       });
