@@ -52,7 +52,11 @@
                 {% if current_user.is_authenticated %}
                   <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="tile-bookmark-form" onclick="event.stopPropagation();">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="tile-bookmark-btn" title="Bookmark this game">📖</button>
+                    {% if game.id in bookmarked_games %}
+                      <button type="submit" class="tile-bookmark-btn bookmarked" title="Remove bookmark">🗑️</button>
+                    {% else %}
+                      <button type="submit" class="tile-bookmark-btn" title="Bookmark this game">📖</button>
+                    {% endif %}
                   </form>
                 {% endif %}
               </div>
