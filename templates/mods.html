@@ -122,16 +122,19 @@ function normalizeThumbURL(u) {
 }
 
 function debounce(fn, delay) {
-  let t; 
-  return (...args) => { 
-    clearTimeout(t); 
-    t = setTimeout(() => fn(...args), delay); 
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), delay);
   };
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('search-input');
   const modResults = document.getElementById('mod-results');
+  
+  if (!searchInput || !modResults) return; // Guard clause
+  
   const originalModsHTML = modResults.innerHTML;
   const gameId = searchInput.dataset.gameId;
 
@@ -160,10 +163,11 @@ document.addEventListener('DOMContentLoaded', () => {
             : `<div class="mod-thumbnail mod-thumb-placeholder">No image</div>`;
 
           const isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+          const isBookmarked = mod.is_bookmarked || false;
           const bookmarkBtn = isAuthenticated ? 
             `<form method="POST" action="/bookmark_mod/${mod.id}" class="tile-bookmark-form" onclick="event.stopPropagation();">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">📖</button>
+              <button type="submit" class="tile-bookmark-btn ${isBookmarked ? 'bookmarked' : ''}" title="${isBookmarked ? 'Remove bookmark' : 'Bookmark this mod'}">${isBookmarked ? '🗑️' : '📖'}</button>
             </form>` : '';
 
           const modCard = document.createElement('a');
