@@ -18,21 +18,33 @@
       </a>
     </div>
     <nav>
-        <ul>
-            <li><a href="{{ url_for('upload') }}">Upload</a></li>
-            {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('account') }}">Account</a></li>
-            {% else %}
-            <li><a href="{{ url_for('login') }}">Login</a></li>
-            {% endif %}
-            {% if current_user.is_admin %}
-                <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
-            {% endif %}
-        </ul>
+      <ul>
+        {% if current_user.is_authenticated %}
+        <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+        {% endif %}
+        <li><a href="{{ url_for('upload') }}">Upload</a></li>
+        {% if current_user.is_authenticated %}
+        <li><a href="{{ url_for('account') }}">Account</a></li>
+        {% else %}
+        <li><a href="{{ url_for('login') }}">Login</a></li>
+        {% endif %}
+        {% if current_user.is_admin %}
+            <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+        {% endif %}
+      </ul>
     </nav>
 </div>
 </header>
-<main>
+{% if current_user.is_authenticated %}
+  <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="floating-bookmark-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if game_bookmarked %}
+      <button type="submit" class="floating-bookmark-btn bookmarked" title="Remove from bookmarks">🔖</button>
+    {% else %}
+      <button type="submit" class="floating-bookmark-btn" title="Bookmark this game">📖</button>
+    {% endif %}
+  </form>
+{% endif %}
   <div class="mods-main">
   {% set slug = (game.name or 'unknown') | slugify %}
     <div class="mods-overview">
