@@ -657,21 +657,27 @@ def _startup_once():
 # Routes
 # ---------------------------
 @app.route("/")
+@app.route("/")
 def home():
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute(
-        """
+    cursor.execute("""
         SELECT g.id, g.name, SUM(m.downloads) AS total_downloads
         FROM games g
         LEFT JOIN mods m ON g.id = m.game_id
         GROUP BY g.id, g.name
         ORDER BY total_downloads DESC
-        """
-    )
+    """)
     games = cursor.fetchall()
+    
+    # Get bookmark status for each game if user is authenticated
+    bookmarked_games = set()
+    if current_user.is_authenticated:
+        cursor.execute("SELECT game_id FROM game_bookmarks WHERE user_id = %s", (current_user.id,))
+        bookmarked_games = {row["game_id"] for row in cursor.fetchall()}
+    
     conn.close()
-    return render_template("index.html", games=games)
+    return render_template("index.html", games=games, bookmarked_games=bookmarked_games)
 
 @app.route("/img/games/<path:filename>")
 def game_images(filename):
@@ -1366,12 +1372,21 @@ def mods(game_id):
     cursor.execute("SELECT * FROM mods WHERE game_id = %s ORDER BY downloads DESC", (game_id,))
     mods_list = cursor.fetchall()
     
-    # Check if user has bookmarked this game
+    # Check if user has bookmarked this game and which mods
     game_bookmarked = False
+    bookmarked_mods = set()
     if current_user.is_authenticated:
         cursor.execute("SELECT 1 FROM game_bookmarks WHERE user_id = %s AND game_id = %s", 
                        (current_user.id, game_id))
         game_bookmarked = cursor.fetchone() is not None
+        
+        # Get bookmarked mods for this game
+        cursor.execute("""
+            SELECT mod_id FROM mod_bookmarks mb 
+            JOIN mods m ON mb.mod_id = m.id 
+            WHERE mb.user_id = %s AND m.game_id = %s
+        """, (current_user.id, game_id))
+        bookmarked_mods = {row["mod_id"] for row in cursor.fetchall()}
     
     conn.close()
 
@@ -1379,7 +1394,8 @@ def mods(game_id):
         abort(404)
 
     return render_template("mods.html", game=game, mods=mods_list, 
-                         game_bookmarked=game_bookmarked, user=session.get("user"))
+                         game_bookmarked=game_bookmarked, bookmarked_mods=bookmarked_mods,
+                         user=session.get("user"))
 
 @app.route("/mod/<int:mod_id>")
 def mod_page(mod_id):
@@ -1757,24 +1773,41 @@ def logout():
     return redirect(url_for("home"))
 
 # -------- Misc --------
-@app.route("/search")
+@app.route('/search')
 def search():
-    q = request.args.get("q")
-    if not q:
-        return jsonify({"games": [], "mods": []})
+    query = request.args.get('q')
+    if not query:
+        return jsonify({'games': [], 'mods': []})
     try:
-        query = q.lower()
+        query = query.lower()
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM games WHERE LOWER(name) LIKE %s", (f"%{query}%",))
+        cursor.execute("SELECT * FROM games WHERE LOWER(name) LIKE %s", ('%' + query + '%',))
         games = cursor.fetchall()
-        cursor.execute("SELECT * FROM mods WHERE LOWER(title) LIKE %s", (f"%{query}%",))
+        cursor.execute("SELECT * FROM mods WHERE LOWER(title) LIKE %s", ('%' + query + '%',))
         mods = cursor.fetchall()
+        
+        # Add bookmark status
+        bookmarked_games = set()
+        bookmarked_mods = set()
+        if current_user.is_authenticated:
+            cursor.execute("SELECT game_id FROM game_bookmarks WHERE user_id = %s", (current_user.id,))
+            bookmarked_games = {row["game_id"] for row in cursor.fetchall()}
+            cursor.execute("SELECT mod_id FROM mod_bookmarks WHERE user_id = %s", (current_user.id,))
+            bookmarked_mods = {row["mod_id"] for row in cursor.fetchall()}
+        
+        # Add bookmark status to results
+        for game in games:
+            game['is_bookmarked'] = game['id'] in bookmarked_games
+        for mod in mods:
+            mod['is_bookmarked'] = mod['id'] in bookmarked_mods
+            
         conn.close()
-        return jsonify({"games": games, "mods": mods})
+        return jsonify({'games': games, 'mods': mods})
     except Exception as e:
-        app.logger.error("Error in /search: %s", e)
-        return jsonify({"error": str(e)}), 500
+        print("Error in /search route:")
+        print(e)
+        return jsonify({'error': str(e)}), 500
 
 @app.route("/privacy-policy")
 def privacy_policy():
@@ -2031,14 +2064,23 @@ def search_mods():
         """, (game_id, '%' + query + '%'))
         
         mods = cursor.fetchall()
-        conn.close()
         
+        # Add bookmark status
+        bookmarked_mods = set()
+        if current_user.is_authenticated:
+            cursor.execute("SELECT mod_id FROM mod_bookmarks WHERE user_id = %s", (current_user.id,))
+            bookmarked_mods = {row["mod_id"] for row in cursor.fetchall()}
+            
+        for mod in mods:
+            mod['is_bookmarked'] = mod['id'] in bookmarked_mods
+        
+        conn.close()
         return jsonify({'mods': mods})
         
     except Exception as e:
         print("Error in /search_mods route:", e)
         return jsonify({'error': str(e)}), 500
-
+        
 @app.route("/bookmarks")
 @login_required
 def bookmarks():

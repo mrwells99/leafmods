@@ -101,7 +101,11 @@
         {% if current_user.is_authenticated %}
           <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="tile-bookmark-form" onclick="event.stopPropagation();">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">📖</button>
+            {% if mod.id in bookmarked_mods %}
+              <button type="submit" class="tile-bookmark-btn bookmarked" title="Remove bookmark">🗑️</button>
+            {% else %}
+              <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">📖</button>
+            {% endif %}
           </form>
         {% endif %}
       </a>
