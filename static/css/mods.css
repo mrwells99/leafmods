@@ -1,0 +1,69 @@
+.extender {
+    color: #00ff00;
+}
+
+.mod-maker {
+    font-size: .75rem;
+}
+
+.mods-overview {
+    display: flex;
+    flex-direction: row;
+    margin-bottom: 3rem;
+    padding-left: 3vw;
+    gap: 2rem;
+
+}
+
+.mods-game-img {
+    height: 7rem;
+    width: auto;
+    box-shadow: 0px 7px 10px 0px black;
+}
+
+.mods-main {
+    display: flex;
+    flex-direction: column;
+    margin-left: 5vw;
+    margin-right: 5vw;   
+}
+
+.mods-h1 {
+    margin-top: 0px;
+}
+
+.mods-overview-right {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.mods-overview-right-top {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.mods-overview-right-bottom {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+.mods-overview-right-bottom span {
+    color: rgb(37, 107, 5);
+}
+
+.mods-overview .search-bar-container {
+    display: flex;
+    justify-content: flex-start;
+    padding: .75rem;
+    width: 30rem;
+    
+}
+
+.mods-overview .search-bar-container input {
+    width: 100%;
+}
