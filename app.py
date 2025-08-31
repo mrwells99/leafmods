@@ -1361,70 +1361,89 @@ def upload():
 def mods(game_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM games WHERE id=%s", (game_id,))
+    cursor.execute("SELECT * FROM games WHERE id = %s", (game_id,))
     game = cursor.fetchone()
-    cursor.execute("SELECT * FROM mods WHERE game_id=%s ORDER BY downloads DESC", (game_id,))
+    cursor.execute("SELECT * FROM mods WHERE game_id = %s ORDER BY downloads DESC", (game_id,))
     mods_list = cursor.fetchall()
+    
+    # Check if user has bookmarked this game
+    game_bookmarked = False
+    if current_user.is_authenticated:
+        cursor.execute("SELECT 1 FROM game_bookmarks WHERE user_id = %s AND game_id = %s", 
+                       (current_user.id, game_id))
+        game_bookmarked = cursor.fetchone() is not None
+    
     conn.close()
+
     if not game:
         abort(404)
-    return render_template("mods.html", game=game, mods=mods_list, user=session.get("user"))
+
+    return render_template("mods.html", game=game, mods=mods_list, 
+                         game_bookmarked=game_bookmarked, user=session.get("user"))
 
 @app.route("/mod/<int:mod_id>")
 def mod_page(mod_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute(
-        """
+    cursor.execute("""
         SELECT m.*, g.name AS game_name,
-               u.username AS uploader_username,
-               u.kofi_link AS uploader_kofi_link,
-               u.patreon_link AS uploader_patreon_link,
-               u.paypal_link AS uploader_paypal_link
+            u.username AS uploader_username,
+            u.kofi_link AS uploader_kofi_link,
+            u.patreon_link AS uploader_patreon_link,
+            u.paypal_link AS uploader_paypal_link
         FROM mods m
         JOIN users u ON m.uploader_id = u.id
         JOIN games g ON m.game_id = g.id
         WHERE m.id = %s
-        """,
-        (mod_id,),
-    )
+    """, (mod_id,))
+
     mod = cursor.fetchone()
     if not mod:
-        conn.close(); abort(404)
+        conn.close()
+        abort(404)
 
-    cursor.execute(
-        """
+    # comments
+    cursor.execute("""
         SELECT mc.id, mc.comment, mc.created_at, mc.likes, u.username
         FROM mod_comments mc
         JOIN users u ON mc.user_id = u.id
         WHERE mc.mod_id = %s
         ORDER BY mc.likes DESC, mc.created_at DESC
-        """,
-        (mod_id,),
-    )
+    """, (mod_id,))
     comments = cursor.fetchall()
 
+    # user interactions
     if current_user.is_authenticated:
-        cursor.execute("SELECT 1 FROM mod_votes WHERE mod_id=%s AND user_id=%s", (mod_id, current_user.id))
+        cursor.execute("SELECT 1 FROM mod_votes WHERE mod_id = %s AND user_id = %s", (mod_id, current_user.id))
         user_liked_mod = cursor.fetchone() is not None
         cursor.execute("SELECT comment_id FROM comment_votes WHERE user_id = %s", (current_user.id,))
         liked_comments = {row["comment_id"] for row in cursor.fetchall()}
+        
+        # Check if mod is bookmarked
+        cursor.execute("SELECT 1 FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s", 
+                       (current_user.id, mod_id))
+        mod_bookmarked = cursor.fetchone() is not None
     else:
         user_liked_mod = False
         liked_comments = set()
+        mod_bookmarked = False
 
-    cursor.execute("SELECT image_url FROM mod_images WHERE mod_id=%s", (mod_id,))
-    mod["gallery"] = [row["image_url"] for row in cursor.fetchall()]
-
+    # gallery
+    cursor.execute("SELECT image_url FROM mod_images WHERE mod_id = %s", (mod_id,))
+    gallery_rows = cursor.fetchall()
+    mod["gallery"] = [row["image_url"] for row in gallery_rows]
     conn.close()
+
     game = {"id": mod["game_id"], "name": mod["game_name"]}
 
-    return render_template(
-        "mod_page.html",
-        mod=mod, game=game, comments=comments,
-        liked_comments=liked_comments, user_liked_mod=user_liked_mod,
-        user=session.get("user")
-    )
+    return render_template("mod_page.html",
+                           mod=mod,
+                           game=game,
+                           comments=comments,
+                           liked_comments=liked_comments,
+                           user_liked_mod=user_liked_mod,
+                           mod_bookmarked=mod_bookmarked,
+                           user=session.get("user"))
 
 @app.route("/mods/<int:game_id>/<int:mod_id>/download")
 def download_page(game_id, mod_id):
@@ -2009,6 +2028,105 @@ def search_game_mods(game_id):
     except Exception as e:
         app.logger.error("Error in game mod search: %s", e)
         return jsonify({"error": str(e)}), 500
-        
+
+@app.route("/bookmarks")
+@login_required
+def bookmarks():
+    """Display user's bookmarked games and mods"""
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    
+    # Get bookmarked games
+    cursor.execute("""
+        SELECT g.id, g.name, gb.created_at as bookmarked_at,
+               SUM(m.downloads) AS total_downloads
+        FROM game_bookmarks gb
+        JOIN games g ON gb.game_id = g.id
+        LEFT JOIN mods m ON g.id = m.game_id
+        WHERE gb.user_id = %s
+        GROUP BY g.id, g.name, gb.created_at
+        ORDER BY gb.created_at DESC
+    """, (current_user.id,))
+    bookmarked_games = cursor.fetchall()
+    
+    # Get bookmarked mods
+    cursor.execute("""
+        SELECT m.id, m.title, m.thumbnail_url, m.description, m.downloads,
+               g.name as game_name, mb.created_at as bookmarked_at
+        FROM mod_bookmarks mb
+        JOIN mods m ON mb.mod_id = m.id
+        JOIN games g ON m.game_id = g.id
+        WHERE mb.user_id = %s
+        ORDER BY mb.created_at DESC
+    """, (current_user.id,))
+    bookmarked_mods = cursor.fetchall()
+    
+    conn.close()
+    return render_template("bookmarks.html", 
+                         bookmarked_games=bookmarked_games, 
+                         bookmarked_mods=bookmarked_mods)
+
+@app.route("/bookmark_game/<int:game_id>", methods=["POST"])
+@login_required
+def toggle_game_bookmark(game_id):
+    """Toggle bookmark status for a game"""
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    
+    # Check if already bookmarked
+    cursor.execute("SELECT id FROM game_bookmarks WHERE user_id = %s AND game_id = %s", 
+                   (current_user.id, game_id))
+    bookmark = cursor.fetchone()
+    
+    if bookmark:
+        # Remove bookmark
+        cursor.execute("DELETE FROM game_bookmarks WHERE id = %s", (bookmark["id"],))
+        bookmarked = False
+        flash("Game removed from bookmarks", "info")
+    else:
+        # Add bookmark
+        cursor.execute("INSERT INTO game_bookmarks (user_id, game_id) VALUES (%s, %s)", 
+                       (current_user.id, game_id))
+        bookmarked = True
+        flash("Game bookmarked!", "success")
+    
+    conn.commit()
+    conn.close()
+    
+    # Return JSON for AJAX calls, otherwise redirect
+    if request.headers.get('Content-Type') == 'application/json' or request.is_json:
+        return jsonify({"bookmarked": bookmarked})
+    
+    return redirect(request.referrer or url_for('mods', game_id=game_id))
+
+@app.route("/bookmark_mod/<int:mod_id>", methods=["POST"])
+@login_required
+def toggle_mod_bookmark(mod_id):
+    """Toggle bookmark status for a mod"""
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("SELECT id FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s", 
+                   (current_user.id, mod_id))
+    bookmark = cursor.fetchone()
+    
+    if bookmark:
+        cursor.execute("DELETE FROM mod_bookmarks WHERE id = %s", (bookmark["id"],))
+        bookmarked = False
+        flash("Mod removed from bookmarks", "info")
+    else:
+        cursor.execute("INSERT INTO mod_bookmarks (user_id, mod_id) VALUES (%s, %s)", 
+                       (current_user.id, mod_id))
+        bookmarked = True
+        flash("Mod bookmarked!", "success")
+    
+    conn.commit()
+    conn.close()
+    
+    if request.headers.get('Content-Type') == 'application/json' or request.is_json:
+        return jsonify({"bookmarked": bookmarked})
+    
+    return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
+
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
