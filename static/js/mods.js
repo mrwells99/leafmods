@@ -1,66 +1,24 @@
-function debounce(fn, delay) {
-  let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
-}
-
-function normalizeThumbURL(u) {
-  if (!u) return '/static/img/placeholder-thumb.webp';
-  if (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('/')) return u;
-  return `/static/${u}`;
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  const searchInput = document.getElementById('search-input');
-  const modResults = document.getElementById('mod-results');
-  const gameId = searchInput.dataset.gameId;
-  const originalModsHTML = modResults.innerHTML;
-
-  searchInput.addEventListener('input', debounce(async () => {
-    const query = searchInput.value.trim().toLowerCase();
-
-    if (!query) {
-      modResults.innerHTML = originalModsHTML;
+function guardForm(formId, buttonId) {
+  const form = document.getElementById(formId);
+  const btn = document.getElementById(buttonId);
+  if (!form) return;
+  let submitting = false;
+  form.addEventListener('submit', function (e) {
+    if (submitting) { e.preventDefault(); return; }
+    const tokenField = form.querySelector('textarea[name="g-recaptcha-response"], input[name="g-recaptcha-response"]');
+    if (!tokenField || !tokenField.value) {
+      e.preventDefault();
+      try { grecaptcha.reset(); } catch (_) {}
+      alert("Please complete the CAPTCHA before submitting.");
       return;
     }
+    submitting = true;
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy','true'); }
+  });
+}
 
-    try {
-      const res = await fetch(`/search-game-mods/${gameId}?q=${encodeURIComponent(query)}`);
-      const contentType = res.headers.get("content-type") || "";
-      if (!res.ok || !contentType.includes("application/json")) throw new Error("Unexpected response");
-
-      const data = await res.json();
-
-      modResults.innerHTML = '';
-      data.mods.forEach(mod => {
-        const desc = (mod.description || "").trim();
-        const descClass = desc.length > 60 ? 'fade-out' : '';
-        const thumbURL = normalizeThumbURL(mod.thumbnail_url);
-
-        const thumbnailHTML = thumbURL
-          ? `<img loading="lazy"
-                  src="${thumbURL}"
-                  alt="Thumbnail"
-                  class="mod-thumbnail"
-                  onerror="this.onerror=null;this.src='/static/img/placeholder-thumb.webp';">`
-          : `<div class="mod-thumbnail mod-thumb-placeholder">No image</div>`;
-
-        const cardHTML = `
-          <a href="/mod/${mod.id}" class="mod-card">
-            ${thumbnailHTML}
-            <div class="mod-footer">
-              <div class="mod-title">${mod.title}</div>
-              <div class="mod-bottom-row">
-                <div class="mod-description ${descClass}">
-                  ${desc || "No description provided."}
-                </div>
-                <div class="download-badge inline">${mod.downloads || 0}↓</div>
-              </div>
-            </div>
-          </a>
-        `;
-        modResults.insertAdjacentHTML('beforeend', cardHTML);
-      });
-    } catch (err) {
-      console.error("Search error:", err);
-    }
-  }, 150));
+document.addEventListener('DOMContentLoaded', function () {
+  guardForm('login-form', 'login-btn');
+  guardForm('register-form', 'register-btn');
+  // Remove the template syntax line that was causing issues
 });
