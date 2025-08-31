@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{{ game.name }} Mods - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mods.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <body>
@@ -44,13 +45,29 @@
     {% endif %}
   </form>
 {% endif %}
-<main>
-  <h1>{{ game.name }} Mods</h1>
-  
-  <div class="search-bar-container">
-    <input type="text" id="search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+  <div class="mods-main">
+  {% set slug = (game.name or 'unknown') | slugify %}
+    <div class="mods-overview">
+      <div class="mods-overview-left">
+      <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}" class="mods-game-img">
+    </div>
+    <div class="mods-overview-right">
+      <div class="mods-overview-right-top">
+        <h1 class="mods-h1">{{ game.name }} Mods</h1>
+      </div>
+      <div class="mods-overview-right-bottom">
+        <div>(nmbr of mods)</div>
+        <span>&#65372</span>
+        <div> {{ game.total_downloads or 0 }} ⬇</div>
+        <span>&#65372</span>
+        <div>(modder favorite nmbr)</div>
+      </div>
+    </div>
+    <div class="search-bar-container">
+      <input type="text" id="search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+    </div>
   </div>
-
+    
   {% if mods %}
   <div class="mod-container" id="mod-results">
     {% for mod in mods %}
@@ -66,14 +83,20 @@
 
       {% set desc = mod.description.strip() if mod.description else "" %}
 
-      <div class="mod-footer">
+      <div class="mod-middle">
         <div class="mod-title">{{ mod.title }}</div>
+        <div class="mod-maker">{{ mod.maker }} Modder</div>
+        <p class="extender">⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯</p>
         <div class="mod-bottom-row">
           <div class="mod-description {% if desc|length > 60 %}fade-out{% endif %}">
             {{ desc or "No description provided." }}
           </div>
-          <div class="download-badge inline">{{ mod.downloads or 0 }}↓</div>
         </div>
+      </div>
+      <div class="mod-footer">
+        <div class="likes-badge download-badge inline">&#128077 {{ mod.likes or 0 }}</div>
+        <div class="download-badge inline">⬇{{ mod.downloads or 0 }}</div>
+        <div class="size-badge download-badge inline">&#128191 {{ mod.size or 0 }}</div>
       </div>
     </a>
     {% endfor %}
@@ -81,6 +104,7 @@
   {% else %}
     <p style="text-align:center; color:white;">No mods available for {{ game.name }} yet.</p>
   {% endif %}
+  </div>
 </main>
 
 <footer>
