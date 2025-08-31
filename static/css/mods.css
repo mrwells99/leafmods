@@ -12,15 +12,8 @@
     margin-bottom: 3rem;
     padding-left: 3vw;
     gap: 2rem;
+
 }
-/*
-.mods-overview .mods-overview-left, .mods-overview .mods-overview-right {
-    display: flex;
-    flex-direction: row;
-    justify-content: center;
-    align-items: center;
-}
-    */
 
 .mods-game-img {
     height: 7rem;
@@ -61,4 +54,16 @@
 
 .mods-overview-right-bottom span {
     color: rgb(37, 107, 5);
+}
+
+.mods-overview .search-bar-container {
+    display: flex;
+    justify-content: flex-start;
+    padding: .75rem;
+    width: 30rem;
+    
+}
+
+.mods-overview .search-bar-container input {
+    width: 100%;
 }
