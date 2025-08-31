@@ -160,5 +160,14 @@
 <footer>
   <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
+<script>
+  const t0 = Date.now();
+  addEventListener("pagehide", () => {
+    navigator.sendBeacon(
+      "/api/analytics/beacon",
+      new Blob([JSON.stringify({event:"view_end", dwell_ms: Date.now() - t0})], {type:"application/json"})
+    );
+  });
+</script>
 </body>
 </html>

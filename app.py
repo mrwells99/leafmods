@@ -39,9 +39,15 @@ from jinja2 import TemplateNotFound
 from flask_wtf.csrf import CSRFError
 from flask import current_app
 import logging, smtplib, ssl
-# ---------------------------
-# Env & App Setup
-# ---------------------------
+from __future__ import annotations
+import hashlib, json, os, re
+from datetime import datetime
+from urllib.parse import urlparse
+from flask import request, current_app
+from mysql.connector import connect, Error as MySQLError
+from flask import Blueprint, request, jsonify
+from utilities.analytics import track
+
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
 server_env = "/etc/leafmods.env"
@@ -109,7 +115,128 @@ DB_USER = os.getenv("DB_USER")
 DB_PASS = os.getenv("DB_PASS")
 DB_NAME = os.getenv("DB_NAME")
 
-from flask_wtf.csrf import CSRFError
+SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
+
+beacon_bp = Blueprint("beacon", __name__)
+
+@app.get("/mods/<int:mod_id>")
+def mod_detail(mod_id):
+    mod = get_mod(mod_id)  # your function
+    if mod:
+        uid = current_user.id if current_user.is_authenticated else None
+        track("view", user_id=uid, mod_id=mod.id, game_id=mod.game_id)
+    return render_template("mod_detail.html", mod=mod)
+
+# Download (do before redirect to B2/CDN)
+@app.get("/download/<int:mod_id>")
+def download_mod(mod_id):
+    mod = get_mod(mod_id)
+    uid = current_user.id if current_user.is_authenticated else None
+    track("download", user_id=uid, mod_id=mod.id, game_id=mod.game_id)
+    return redirect(mod.file_url)
+
+# Search (POST/GET depending on your app)
+@app.post("/search")
+def search():
+    q = request.form.get("q","")[:128]
+    results = do_search(q)         # your function
+    track("search", extra={"q": q, "n": len(results)})
+    return render_template("search.html", q=q, results=results)
+
+# Auth success
+@app.post("/login")
+def login():
+    # ... validate ...
+    resp = do_login()  # your function
+    track("login", user_id=current_user.id)
+    return resp
+
+@app.post("/register")
+def register():
+    # on success:
+    track("signup", user_id=new_user_id)
+    return redirect(url_for("home"))
+
+# Upload success
+@app.post("/upload")
+def upload():
+    # ... create mod ...
+    track("upload", user_id=current_user.id, mod_id=new_mod_id, game_id=game_id)
+    return redirect(url_for("mod_detail", mod_id=new_mod_id))
+
+# Edit success
+@app.post("/mods/<int:mod_id>/edit")
+def edit_mod(mod_id):
+    # ... apply edits ...
+    track("edit", user_id=current_user.id, mod_id=mod_id)
+    return redirect(url_for("mod_detail", mod_id=mod_id))
+    
+@beacon_bp.post("/api/analytics/beacon")
+def analytics_beacon():
+    data = request.get_json(silent=True) or {}
+    ev = data.get("event")
+    if ev == "view_end":
+        dwell = int(data.get("dwell_ms") or 0)
+        track("view_end", extra={"dwell_ms": dwell})
+    return jsonify(ok=True)
+
+def _h(s: str | None) -> bytes | None:
+    if not s:
+        return None
+    return hashlib.sha256(SALT + s.encode("utf-8")).digest()
+
+def _host_only(ref: str | None) -> str | None:
+    if not ref: return None
+    try:
+        u = urlparse(ref)
+        return (u.netloc or "")[:120] or None
+    except Exception:
+        return None
+
+def _get_db():
+    # Use your app’s configured DB connection params
+    cfg = current_app.config["DB_CFG"]
+    return connect(**cfg)
+
+def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=None) -> None:
+    """
+    Safe, non-blocking best-effort logger.
+    Respects Do-Not-Track for anonymous users (optional toggle).
+    """
+    try:
+        # Respect DNT if desired (skip for logged-in to keep creator analytics complete)
+        if request.headers.get("DNT") == "1" and not getattr(request, "user", None):
+            return
+
+        ua = (request.headers.get("User-Agent") or "")[:300]
+        ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "")[:100]
+        ref = request.referrer or None
+        # Flask session cookie (don’t store raw; hash it)
+        raw_sid = request.cookies.get(current_app.config.get("SESSION_COOKIE_NAME", "session")) or ""
+        sid_hash = _h(raw_sid) if raw_sid else None
+
+        # keep referrer as full string if you want; I like storing host only in rollups
+        # and full ref here truncated and w/out querystring if you prefer:
+        # strip querystrings to avoid leaking PII via URLs
+        if ref:
+            ref = re.sub(r'\?.*$', '', ref)[:500]
+
+        payload = (
+            datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id,
+            ref, _h(ua), _h(ip), json.dumps(extra or {})
+        )
+        with _get_db() as cn, cn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO analytics_events
+                  (ts, event_type, user_id, sid_hash, mod_id, game_id, referrer, ua_hash, ip_hash, extra)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """, payload)
+            cn.commit()
+    except MySQLError:
+        # Never break user flow for analytics; swallow errors
+        pass
+    except Exception:
+        pass
 
 @app.before_request
 def _debug_auth_cookies():
@@ -2080,7 +2207,7 @@ def search_mods():
     except Exception as e:
         print("Error in /search_mods route:", e)
         return jsonify({'error': str(e)}), 500
-        
+
 @app.route("/bookmarks")
 @login_required
 def bookmarks():

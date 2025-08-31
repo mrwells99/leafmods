@@ -1,0 +1,140 @@
+{% extends "admin.html" %}
+{% block content %}
+
+<div class="analytics-header">
+  <h1>Analytics</h1>
+  <div class="filters">
+    <label>Start <input type="date" id="f-start"></label>
+    <label>End <input type="date" id="f-end"></label>
+    <label>Game
+      <select id="f-game">
+        <option value="">All</option>
+        {% for g in games or [] %}
+          <option value="{{g.id}}">{{g.name}}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Mod (optional id) <input type="number" id="f-mod" min="1" placeholder="mod_id"></label>
+    <button id="f-apply">Apply</button>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="kpi-label">DAU</div><div class="kpi-value" id="k-dau">—</div></div>
+  <div class="kpi"><div class="kpi-label">Views</div><div class="kpi-value" id="k-views">—</div></div>
+  <div class="kpi"><div class="kpi-label">Downloads</div><div class="kpi-value" id="k-dl">—</div></div>
+  <div class="kpi"><div class="kpi-label">CTR</div><div class="kpi-value" id="k-ctr">—</div></div>
+  <div class="kpi"><div class="kpi-label">Signups</div><div class="kpi-value" id="k-su">—</div></div>
+  <div class="kpi"><div class="kpi-label">Uploads</div><div class="kpi-value" id="k-up">—</div></div>
+</div>
+
+<canvas id="ts-chart" height="80"></canvas>
+
+<h3>Top Mods</h3>
+<table class="table" id="top-mods">
+  <thead><tr><th>Mod</th><th>Views</th><th>Downloads</th><th>CTR</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<h3>Top Referrers</h3>
+<table class="table" id="referrers">
+  <thead><tr><th>Host</th><th>Downloads</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+(function() {
+  const $ = (sel) => document.querySelector(sel);
+  const fmt = (n) => n.toLocaleString();
+  const todayISO = new Date().toISOString().slice(0,10);
+  const startISO = new Date(Date.now()-29*864e5).toISOString().slice(0,10);
+  $('#f-start').value = startISO;
+  $('#f-end').value = todayISO;
+
+  let chart;
+  function params() {
+    const s = $('#f-start').value;
+    const e = $('#f-end').value;
+    const g = $('#f-game').value;
+    const m = $('#f-mod').value;
+    const qs = new URLSearchParams();
+    if (s) qs.set('start', s);
+    if (e) qs.set('end', e);
+    if (g) qs.set('game_id', g);
+    if (m) qs.set('mod_id', m);
+    return qs.toString();
+  }
+
+  async function load() {
+    const q = params();
+    const [sum, ts, mods, refs] = await Promise.all([
+      fetch('/admin/analytics/summary?'+q).then(r=>r.json()),
+      fetch('/admin/analytics/timeseries?'+q).then(r=>r.json()),
+      fetch('/admin/analytics/top-mods?'+q).then(r=>r.json()),
+      fetch('/admin/analytics/referrers?'+q).then(r=>r.json()),
+    ]);
+
+    $('#k-dau').textContent = fmt(sum.dau);
+    $('#k-views').textContent = fmt(sum.views);
+    $('#k-dl').textContent = fmt(sum.downloads);
+    $('#k-ctr').textContent = (sum.ctr*100).toFixed(1)+'%';
+    $('#k-su').textContent = fmt(sum.signups);
+    $('#k-up').textContent = fmt(sum.uploads);
+
+    const labels = ts.map(r=>r.day);
+    const views = ts.map(r=>r.views);
+    const dls   = ts.map(r=>r.downloads);
+
+    if (chart) chart.destroy();
+    chart = new Chart($('#ts-chart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {label: 'Views', data: views},     // default colors/styles
+          {label: 'Downloads', data: dls},
+        ]
+      },
+      options: {
+        responsive: true,
+        interaction: {mode: 'index', intersect: false},
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+
+    const tbodyM = $('#top-mods tbody'); tbodyM.innerHTML = '';
+    mods.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><a href="/mods/${r.mod_id}" target="_blank">${r.title}</a></td>
+                      <td>${fmt(r.views)}</td>
+                      <td>${fmt(r.downloads)}</td>
+                      <td>${(r.ctr*100).toFixed(1)}%</td>`;
+      tbodyM.appendChild(tr);
+    });
+
+    const tbodyR = $('#referrers tbody'); tbodyR.innerHTML = '';
+    refs.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.host || '(direct)'}</td><td>${fmt(r.downloads)}</td>`;
+      tbodyR.appendChild(tr);
+    });
+  }
+
+  $('#f-apply').addEventListener('click', load);
+  load();
+})();
+</script>
+
+<style>
+.analytics-header { display:flex; align-items:end; justify-content:space-between; gap:1rem; }
+.filters label { margin-right: 1rem; font-size: 0.95rem; }
+.kpis { display:grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin: 1rem 0; }
+.kpi { background:#1114; padding:12px; border-radius:12px; }
+.kpi-label { opacity:0.7; font-size:0.85rem; }
+.kpi-value { font-size:1.4rem; font-weight:700; }
+.table { width:100%; border-collapse: collapse; margin: 12px 0 24px; }
+.table th, .table td { border-bottom: 1px solid #3336; padding: 8px 6px; text-align:left; }
+</style>
+
+{% endblock %}
