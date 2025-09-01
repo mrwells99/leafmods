@@ -5,6 +5,7 @@ from flask import Blueprint, jsonify, request
 analytics_bp = Blueprint("analytics_bp", __name__)
 
 def _param_int(name: str):
+    from db import get_db_connection
     val = request.args.get(name)
     if val is None or val == "":
         return None
@@ -15,6 +16,7 @@ def _param_int(name: str):
 
 @analytics_bp.get("/admin/analytics")
 def analytics_query():
+    from db import get_db_connection
     uploader_id = _param_int("uploader_id")
     mod_id = _param_int("mod_id")
     game_id = _param_int("game_id")
