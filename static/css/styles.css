@@ -1241,7 +1241,7 @@ color: white;
   padding-bottom: .3rem;
   background: #1f1f1f;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   padding-left: 1.3rem;
   gap: 1.5rem;
 }
