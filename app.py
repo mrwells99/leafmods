@@ -1457,35 +1457,59 @@ def mods(game_id):
     from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM games WHERE id = %s", (game_id,))
+
+    # Pull game + counts (+ total downloads)
+    cursor.execute("""
+        SELECT
+          g.*,
+          (SELECT COUNT(*) FROM mods m WHERE m.game_id = g.id)                             AS mod_count,
+          (SELECT COUNT(*) FROM game_bookmarks gb WHERE gb.game_id = g.id)                 AS bookmark_count,
+          (SELECT COALESCE(SUM(m2.downloads), 0) FROM mods m2 WHERE m2.game_id = g.id)     AS total_downloads
+        FROM games g
+        WHERE g.id = %s
+        LIMIT 1
+    """, (game_id,))
     game = cursor.fetchone()
-    cursor.execute("SELECT * FROM mods WHERE game_id = %s ORDER BY downloads DESC", (game_id,))
+    if not game:
+        conn.close()
+        abort(404)
+
+    cursor.execute("""
+        SELECT *
+        FROM mods
+        WHERE game_id = %s
+        ORDER BY downloads DESC
+    """, (game_id,))
     mods_list = cursor.fetchall()
-    
-    # Check if user has bookmarked this game and which mods
+
     game_bookmarked = False
     bookmarked_mods = set()
     if current_user.is_authenticated:
-        cursor.execute("SELECT 1 FROM game_bookmarks WHERE user_id = %s AND game_id = %s", 
-                       (current_user.id, game_id))
-        game_bookmarked = cursor.fetchone() is not None
-        
-        # Get bookmarked mods for this game
         cursor.execute("""
-            SELECT mod_id FROM mod_bookmarks mb 
-            JOIN mods m ON mb.mod_id = m.id 
+            SELECT 1 FROM game_bookmarks
+            WHERE user_id = %s AND game_id = %s
+            LIMIT 1
+        """, (current_user.id, game_id))
+        game_bookmarked = cursor.fetchone() is not None
+
+        cursor.execute("""
+            SELECT mb.mod_id
+            FROM mod_bookmarks mb
+            JOIN mods m ON mb.mod_id = m.id
             WHERE mb.user_id = %s AND m.game_id = %s
         """, (current_user.id, game_id))
         bookmarked_mods = {row["mod_id"] for row in cursor.fetchall()}
-    
+
     conn.close()
 
-    if not game:
-        abort(404)
-
-    return render_template("mods.html", game=game, mods=mods_list, 
-                         game_bookmarked=game_bookmarked, bookmarked_mods=bookmarked_mods,
-                         user=session.get("user"))
+    return render_template(
+        "mods.html",
+        game=game,
+        mods=mods_list,
+        game_bookmarked=game_bookmarked,
+        bookmarked_mods=bookmarked_mods,
+        user=session.get("user")
+    )
 
 @app.route("/mod/<int:mod_id>")
 def mod_page(mod_id):
