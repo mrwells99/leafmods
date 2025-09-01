@@ -43,7 +43,6 @@ import hashlib, json, os, re
 from datetime import datetime
 from urllib.parse import urlparse
 from flask import request, current_app
-from mysql.connector import connect, Error as MySQLError
 from flask import Blueprint, request, jsonify
 from utilities.analytics import track
 from admin.analytics_bp import analytics_bp
@@ -78,14 +77,6 @@ RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
 app.register_blueprint(analytics_bp)
 app.register_blueprint(beacon_bp)
-app.config["DB_CFG"] = {
-    "host": os.getenv("DB_HOST", "127.0.0.1"),
-    "user": os.getenv("DB_USER", "leafmods"),
-    "password": os.getenv("DB_PASSWORD", ""),
-    "database": os.getenv("DB_NAME", "leafmods"),
-    "port": int(os.getenv("DB_PORT", "3306")),
-    "autocommit": True,
-}
 
 # trust proxy headers (nginx -> gunicorn)
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -167,11 +158,6 @@ def _host_only(ref: str | None) -> str | None:
         return (u.netloc or "")[:120] or None
     except Exception:
         return None
-
-def _get_db():
-    # Use your app’s configured DB connection params
-    cfg = current_app.config["DB_CFG"]
-    return connect(**cfg)
 
 def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=None) -> None:
     """
