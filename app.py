@@ -45,6 +45,7 @@ from flask import Blueprint, request, jsonify
 from admin.analytics_bp import analytics_bp
 from routes.analytics_beacon import beacon_bp
 from mysql.connector.errors import Error as MySQLError
+from config import DevelopmentConfig, StagingConfig, ProductionConfig
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
 server_env = "/etc/leafmods.env"
@@ -63,9 +64,6 @@ app = Flask(
     static_folder=os.path.join(BASE_DIR, "static"),
 )
 app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
-# app.config["SESSION_COOKIE_SECURE"] = True  # via your env toggle
-# app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-# app.config["SESSION_COOKIE_DOMAIN"] = ".leafmods.com"
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
@@ -74,10 +72,22 @@ RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
 app.register_blueprint(analytics_bp)
 app.register_blueprint(beacon_bp)
+env = os.getenv("APP_ENV", "production").lower()  # "dev", "staging", "production"
+if env in ("dev", "development", "local"):
+    app.config.from_object(DevelopmentConfig)
+elif env in ("stage", "staging"):
+    app.config.from_object(StagingConfig)
+else:
+    app.config.from_object(ProductionConfig)
 
 # trust proxy headers (nginx -> gunicorn)
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1, x_prefix=1)
+
+app.jinja_env.globals.update(
+    RECAPTCHA_ENABLED=app.config.get("RECAPTCHA_ENABLED", True),
+    RECAPTCHA_SITE_KEY=app.config.get("RECAPTCHA_SITE_KEY", "")
+)
 
 # cookie + url generation defaults
 app.config.update(
