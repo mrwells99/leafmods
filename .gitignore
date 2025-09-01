@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .env
 scripts/
+notes.txt
+app.py.bak

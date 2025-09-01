@@ -1,48 +1,35 @@
-Database Credentials in Code: The database credentials (user="flaskuser", password="SuperSaiyan99+", database="kushmods_db") are hardcoded directly in app.py.
+REMAINING HIGH PRIORITY
+SEO & Discoverability
 
-    Recommendation: These sensitive details should always be loaded from environment variables (e.g., using os.getenv()) just like SECRET_KEY, GOOGLE_CLIENT_ID, etc., to prevent them from being exposed if the code is committed to a public repository.
+Add meta descriptions to mod pages: <meta name="description" content="{{ mod.description[:160] }}">
+Generate /sitemap.xml route for search engines
+Optimize page titles: {{ mod.title }} - {{ game.name }} Mod - LeafMods
 
-Duplicate slugify Function: There are two definitions for slugify in app.py. The second one overwrites the first.
+Content & Growth
 
-    Recommendation: Consolidate these into a single, robust slugify function.
+Seed with 10-15 quality mods across different games
+Create fake user accounts to avoid "empty site" appearance
+Target niche games (Wildermyth, Kenshi, Enderal) where competition is lower
+Reddit/Discord outreach to modding communities
 
-Client-Side Password Validation: In login.html, there's client-side JavaScript for password matching (password_error). While helpful for immediate feedback, this should always be backed by server-side validation to prevent bypass. (The is_strong_password in app.py suggests server-side validation is present for strength, but not explicitly for confirmation matching).
+Analytics & Insights
 
-    Recommendation: Ensure server-side validation for password confirmation on registration and password changes.
+Track daily/weekly download trends per mod
+Basic dashboard showing popular mods and traffic sources
+User engagement metrics (comments, likes, return visits)
 
-Static File Handling and Symlink Check: The application checks if static/mods is a symlink and raises a RuntimeError if not. While this ensures the correct setup, a more graceful handling or clear instructions for deployment might be beneficial for users deploying the application.
+Infrastructure Polish
 
-Image Optimization: While PIL is used, explicit steps for image optimization (resizing, compression) on upload are not immediately obvious from the snippets, especially for gallery images. Large unoptimized images can impact page load times.
+Upgrade server RAM to 4GB minimum for ClamAV reliability
+Set up proper log rotation and monitoring
+Database backup automation
+Error alerting (email notifications for 500 errors)
 
-    Recommendation: Implement image optimization during the upload process to create web-friendly versions.
+NOT COMPLETE:
 
-BUILD_VERSION as Timestamp: Using str(int(time.time())) for BUILD_VERSION is a simple way to bust cache for CSS. This is effective but might be overly aggressive if not all static assets change frequently.
+ClamAV RAM: Your logs show ClamAV is failing or timing out. You need to upgrade server RAM to 4GB minimum for reliable scanning of large files
+DB security: Need to verify your MySQL user has minimal permissions (only INSERT/SELECT/UPDATE/DELETE on specific tables, not DROP/CREATE/ALTER)
 
-    Recommendation: Consider more granular cache busting strategies if needed, or if the number of static files grows large.
+Community
 
-Potential for XSS in User Inputs: While Jinja2's auto-escaping helps, areas where user-generated content (like mod descriptions, comments, or even usernames if not properly sanitized) is directly rendered without additional filtering could be susceptible to XSS. For example, {{ c.comment }} directly renders the comment.
-
-    Recommendation: While Jinja2 handles basic HTML escaping, for rich text content, consider using a library that sanitizes HTML to prevent malicious scripts if users are allowed to input HTML.
-Make Upload page redirect to new mod_page.html
-
-🧩 RANKING MATRIX
-Task	🔥 Impact	🛠️ Effort	📊 I:E Ratio	Notes
-✅ OAuth token validation	10	4	2.5	Prevents spoofing admin
-✅ Sanitize mod descriptions (bleach)	9	4	2.25	Stops XSS, safe rendering
-✅ Add support links to profile/mod	7	2	3.5	Monetization W
-✅ Add “Founding Modder” badge logic	7	2	3.5	Easy, boosts community
-✅ SEO title/meta tags	6	2	3.0	Helps indexing, light lift
-✅ Sitemap.xml route	5	2	2.5	Improves Google discoverability
-✅ Rate-limit email/password reset if exposed	7	3	2.3	Stops abuse
-✅ Fake user + mod uploads	6	3	2.0	Adds life to site
-✅ DM/Reddit outreach	9	6	1.5	High ROI, takes time
-✅ Mod analytics (daily counts)	7	5	1.4	Valuable but deeper lift
-✅ Ad zones	6	5	1.2	Optional right now
-✅ Email alerts for fail2ban	5	4	1.25	Infra polish
-✅ CSP headers + hardening	8	7	1.1	Low risk, high effort
-✅ Auto DKIM/SPF test monitor	6	6	1.0	Good infra, but niche
-
-/scripts/ship-staging
-git ship
-
-Test
+Analytics CSS

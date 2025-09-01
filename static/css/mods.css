@@ -1,0 +1,149 @@
+.extender {
+    color: #00ff00;
+}
+
+.mod-maker {
+    font-size: .75rem;
+}
+
+.mods-overview {
+    display: flex;
+    align-items: center;
+    flex-direction: row;
+    padding-top: 3rem;
+    margin-bottom: 3rem;
+    padding-left: 3vw;
+    width: 86.5vw;
+    gap: 2rem;
+}
+
+.mods-overview-info {
+    display: flex;
+    gap: 2rem;
+}
+
+
+.mods-game-img {
+    height: 7rem;
+    width: auto;
+    box-shadow: 0px 7px 10px 0px black;
+}
+
+.mods-main {
+    display: flex;
+    flex-direction: column;
+    margin-left: 5vw;
+    margin-right: 5vw;   
+}
+
+.mods-h1 {
+    margin-top: 0px;
+}
+
+.mods-overview-right {
+    display: flex;
+    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.mods-overview-right-top {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.mods-overview-right-bottom {
+    display: flex;
+    flex-wrap: nowrap;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+.mods-overview-right-bottom span {
+    color: rgb(37, 107, 5);
+}
+
+.mods-overview .search-bar-container {
+    display: flex;
+    justify-content: flex-start;
+    height: 4rem;
+    margin-left: 7vw;
+    width: 30rem;
+    
+}
+
+#mods-search-input {
+    width: 100%;
+    padding: 10px 15px;
+    font-size: 18px;
+    border-radius: 8px;
+    border: 1px solid #444;
+    background-color: #111;
+    color: #fff;
+}
+
+.mods-bookmark-button {
+    height: 3rem;
+    width: 3rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: 1px solid #444;
+    border-radius: 100%;
+    background-color: #111;
+    margin-left: 20vw;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.mods-bookmark-button-press {
+    animation: bookmarkButton .4s forwards;
+}
+
+@keyframes bookmarkButton {
+    20% {
+        background-color: #444;
+    }
+    50% {
+        transform: scale(.6);
+    }
+    100% {
+        transform: scale(1);
+        background-color: #222;
+        border-color: #044d04;
+    }
+}
+
+.mods-bookmark-button-unpress {
+    animation: bookmarkButtonOut .4s forwards;
+}
+
+@keyframes bookmarkButtonOut {
+    20% {
+        background-color: #444;
+    }
+    50% {
+        transform: scale(.6);
+    }
+    100% {
+        background-color: #111;
+        border-color: #444;
+    }
+}
+
+
+.bkmrk-img {
+    height: 2.5rem;
+}
+
+.mods-overview-right-bottom .stat {
+  color: #fff; /* or whatever your base text color is */
+}
+
+.mods-overview-right-bottom .sep {
+  margin: 0 5px;
+  color: #aaa; /* faded separator color if you want */
+}

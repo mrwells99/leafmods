@@ -7,6 +7,7 @@
     <title>LeafMods</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+    <script defer src="{{ url_for('static', filename='js/index.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body>
 <header>
@@ -17,17 +18,20 @@
             </a>
         </div>
         <nav>
-            <ul>
-                <li><a href="{{ url_for('upload') }}">Upload</a></li>
-                {% if current_user.is_authenticated %}
-                <li><a href="{{ url_for('account') }}">Account</a></li>
-                {% else %}
-                <li><a href="{{ url_for('login') }}">Login</a></li>
-                {% endif %}
-                {% if current_user.is_admin %}
-                    <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
-                {% endif %}
-            </ul>
+          <ul>
+            {% if current_user.is_authenticated %}
+            <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('upload') }}">Upload</a></li>
+            {% if current_user.is_authenticated %}
+            <li><a href="{{ url_for('account') }}">Account</a></li>
+            {% else %}
+            <li><a href="{{ url_for('login') }}">Login</a></li>
+            {% endif %}
+            {% if current_user.is_admin %}
+                <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+            {% endif %}
+          </ul>
         </nav>
     </div>
 </header>
@@ -39,14 +43,24 @@
         </div>
         <div class="game-container" id="game-results">
             {% for game in games %}
-                {% set slug = (game.name or 'unknown') | slugify %}
-                <div class="game-card" data-type="game" data-name="{{ game.name | lower }}">
-                    <a href="{{ url_for('mods', game_id=game.id) }}">
-                        <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}">
-                        <h3>{{ game.name or 'Unknown Game' }}</h3>
-                        <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
-                    </a>
-                </div>
+              {% set slug = (game.name or 'unknown') | slugify %}
+              <div class="game-card" data-type="game" data-name="{{ game.name | lower }}">
+                <a href="{{ url_for('mods', game_id=game.id) }}">
+                  <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}">
+                  <h3>{{ game.name or 'Unknown Game' }}</h3>
+                  <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
+                </a>
+                {% if current_user.is_authenticated %}
+                  <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if game.id in bookmarked_games %}
+                      <button type="submit" class="tile-bookmark-btn bookmarked" title="Remove bookmark">🗑️</button>
+                    {% else %}
+                      <button type="submit" class="tile-bookmark-btn" title="Bookmark this game">📖</button>
+                    {% endif %}
+                  </form>
+                {% endif %}
+              </div>
             {% endfor %}
         </div>
         <div class="mod-container" id="mod-results"></div>
@@ -56,37 +70,24 @@
 <footer>
     <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
+<template id="mod-template">
+  <a href="/mod/__ID__" class="mod-card">
+    __THUMBNAIL__
+
+    <div class="mod-footer">
+      <div class="mod-title">__TITLE__</div>
+      <div class="mod-bottom-row">
+        <div class="mod-description __DESC_CLASS__">__DESC__</div>
+        <div class="download-badge inline">__DOWNLOADS__⬇</div>
+      </div>
+    </div>
+  </a>
+</template>
 <script>
-/* Slugify exactly like server (hyphens, collapse runs, trim) */
-function slugifyHyphen(name) {
-  try {
-    // de-accent then lower
-    name = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
-  } catch (e) {}
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')   // non-alnum -> -
-    .replace(/^-+|-+$/g, '')       // trim -
-    .replace(/-+/g, '-');          // collapse ---
-}
-
-/* Use thumbnail_url as-is if absolute or already /-rooted; else assume it's under /static/ */
-function normalizeThumbURL(u) {
-  if (!u) return null;
-  // B2 URLs are already complete, just return them
-  return u;
-}
-
-/* tiny debounce helper */
-function debounce(fn, delay) {
-  let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('search-input');
   const gameResults = document.getElementById('game-results');
   const modResults = document.getElementById('mod-results');
-  const template = document.getElementById('mod-template').innerHTML;
   const originalGamesHTML = gameResults.innerHTML;
 
   searchInput.addEventListener('input', debounce(async () => {
@@ -108,11 +109,19 @@ document.addEventListener('DOMContentLoaded', () => {
       // ===== GAMES =====
       gameResults.innerHTML = '';
       data.games.forEach(game => {
-        const slug = slugifyHyphen(game.name || '');  // <-- match server
+        const slug = slugifyHyphen(game.name || '');
         const el = document.createElement('div');
         el.className = 'game-card';
         el.setAttribute('data-type', 'game');
         el.setAttribute('data-name', (game.name || '').toLowerCase());
+
+        const isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+        const isBookmarked = game.is_bookmarked || false;
+        const bookmarkBtn = isAuthenticated ? 
+          `<form method="POST" action="/bookmark_game/${game.id}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="tile-bookmark-btn ${isBookmarked ? 'bookmarked' : ''}" title="${isBookmarked ? 'Remove bookmark' : 'Bookmark this game'}">${isBookmarked ? '🗑️' : '📖'}</button>
+          </form>` : '';
 
         el.innerHTML = `
           <a href="/mods/${game.id}">
@@ -123,6 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <h3>${game.name}</h3>
             <div class="download-badge absolute">${game.total_downloads || 0}⬇</div>
           </a>
+          ${bookmarkBtn}
         `;
         gameResults.appendChild(el);
       });
@@ -142,15 +152,32 @@ document.addEventListener('DOMContentLoaded', () => {
                   onerror="this.onerror=null;this.src='/static/img/placeholder-thumb.webp';">`
           : `<div class="mod-thumbnail mod-thumb-placeholder">No image</div>`;
 
-        const cardHTML = template
-          .replace(/__ID__/g, mod.id)
-          .replace('__THUMBNAIL__', thumbnailHTML)
-          .replace('__TITLE__', mod.title)
-          .replace('__DESC__', desc || "No description provided.")
-          .replace('__DESC_CLASS__', descClass)
-          .replace('__DOWNLOADS__', mod.downloads || 0);
+        const isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+        const isBookmarked = mod.is_bookmarked || false;
+        const bookmarkBtn = isAuthenticated ? 
+          `<form method="POST" action="/bookmark_mod/${mod.id}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="tile-bookmark-btn ${isBookmarked ? 'bookmarked' : ''}" title="${isBookmarked ? 'Remove bookmark' : 'Bookmark this mod'}">${isBookmarked ? '🗑️' : '📖'}</button>
+          </form>` : '';
 
-        modResults.insertAdjacentHTML('beforeend', cardHTML);
+        const modCard = document.createElement('a');
+        modCard.href = `/mod/${mod.id}`;
+        modCard.className = 'mod-card';
+        modCard.innerHTML = `
+          ${thumbnailHTML}
+          <div class="mod-footer">
+            <div class="mod-title">${mod.title}</div>
+            <div class="mod-bottom-row">
+              <div class="mod-description ${descClass}">
+                ${desc || "No description provided."}
+              </div>
+              <div class="download-badge inline">${mod.downloads || 0}⬇</div>
+            </div>
+          </div>
+          ${bookmarkBtn}
+        `;
+        
+        modResults.appendChild(modCard);
       });
     } catch (err) {
       console.error("Search error:", err);
@@ -158,18 +185,5 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 150));
 });
 </script>
-<template id="mod-template">
-  <a href="/mod/__ID__" class="mod-card">
-    __THUMBNAIL__
-
-    <div class="mod-footer">
-      <div class="mod-title">__TITLE__</div>
-      <div class="mod-bottom-row">
-        <div class="mod-description __DESC_CLASS__">__DESC__</div>
-        <div class="download-badge inline">__DOWNLOADS__⬇</div>
-      </div>
-    </div>
-  </a>
-</template>
 </body>
 </html>
