@@ -649,31 +649,60 @@ from flask import request, current_app
 RECAPTCHA_ENABLED = os.getenv("RECAPTCHA_ENABLED", "true").lower() == "true"
 RECAPTCHA_SECRET  = os.getenv("RECAPTCHA_SECRET_KEY", "")
 
-def verify_recaptcha(token: str | None = None):
-    if not RECAPTCHA_ENABLED:
-        current_app.logger.warning("reCAPTCHA disabled via env; allowing.")
-        return True, {"disabled": True}
+# utils/captcha.py
+import json
+import os
+import requests
+from flask import current_app, request
+
+def _flag_enabled() -> bool:
+    """
+    Determine if reCAPTCHA is enabled.
+    Priority: app config > env var (default True).
+    Set RECAPTCHA_ENABLED=0 in env to bypass.
+    """
+    if current_app and current_app.config.get("RECAPTCHA_ENABLED") is not None:
+        return bool(current_app.config.get("RECAPTCHA_ENABLED"))
+    return os.getenv("RECAPTCHA_ENABLED", "1") not in ("0", "false", "False", "")
+
+def _secret_key() -> str:
+    if current_app:
+        v = current_app.config.get("RECAPTCHA_SECRET_KEY")
+        if v:
+            return v
+    return os.getenv("RECAPTCHA_SECRET_KEY", "")
+
+def verify_recaptcha(token: str | None = None) -> bool:
+    """
+    Returns True if allowed to proceed (either bypassed or verified), else False.
+    """
+    if not _flag_enabled():
+        # bypass in dev/test
+        current_app.logger.warning("reCAPTCHA disabled via env/config; bypassing.")
+        return True
 
     # accept explicit token or pull from request
     token = token or request.form.get("g-recaptcha-response") \
-                 or (request.get_json(silent=True) or {}).get("g-recaptcha-response")
+                 or (request.get_json(silent=True) or {}).get("g-recaptcha-response") \
+                 or (request.get_json(silent=True) or {}).get("recaptcha")
 
     if not token:
         current_app.logger.warning("reCAPTCHA missing token in request.")
-        return False, {"error": "missing-token"}
+        return False
 
-    if not RECAPTCHA_SECRET:
-        current_app.logger.error("RECAPTCHA_SECRET_KEY not set in env.")
-        return False, {"error": "missing-secret"}
+    secret = _secret_key()
+    if not secret:
+        current_app.logger.error("RECAPTCHA_SECRET_KEY not set; failing verification.")
+        return False
 
     try:
         resp = requests.post(
             "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": RECAPTCHA_SECRET, "response": token},
+            data={"secret": secret, "response": token},
             timeout=5
         )
         data = resp.json()
-        current_app.logger.info("reCAPTCHA verify resp: %s", json.dumps({
+        current_app.logger.info("reCAPTCHA verify: %s", json.dumps({
             "success": data.get("success"),
             "challenge_ts": data.get("challenge_ts"),
             "hostname": data.get("hostname"),
@@ -681,10 +710,10 @@ def verify_recaptcha(token: str | None = None):
             "action": data.get("action"),
             "error-codes": data.get("error-codes"),
         }))
-        return bool(data.get("success")), data
+        return bool(data.get("success"))
     except Exception as e:
-        current_app.logger.exception("reCAPTCHA request failed")
-        return False, {"error": "request-failed", "exception": str(e)}
+        current_app.logger.exception("reCAPTCHA request failed: %s", e)
+        return False
 
 # ---------------------------
 # Static setup
@@ -765,6 +794,9 @@ def game_images(filename):
 @limiter.limit("10 per minute")
 @csrf.exempt
 def login():
+    if not verify_recaptcha():
+        flash("reCAPTCHA failed.", "danger")
+        return redirect(url_for("login"))
     from db import get_db_connection
     next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
@@ -815,6 +847,9 @@ def login():
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
 def register():
+    if not verify_recaptcha():
+        flash("reCAPTCHA failed.", "danger")
+        return redirect(url_for("login"))
     from db import get_db_connection
     """
     Registration with single reCAPTCHA verify, full validation,
