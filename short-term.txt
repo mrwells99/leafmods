@@ -35,3 +35,7 @@ Community
 Analytics CSS
 
 Fix Thumbnail Image
+
+Incentivize with founding perks
+
+Fix Kofi Links
