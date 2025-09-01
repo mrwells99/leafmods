@@ -114,6 +114,7 @@ beacon_bp = Blueprint("beacon", __name__)
 from utilities.analytics import track
 
 def get_mod(mod_id):
+    from db import get_db_connection
     """Helper function to get a single mod by ID"""
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -228,6 +229,7 @@ import bleach
 @app.route("/mod/<int:mod_id>/comment", methods=["POST"])
 @login_required
 def post_comment(mod_id):
+    from db import get_db_connection
     raw = request.form.get("comment", "").strip()
     
     if not raw:
@@ -384,6 +386,7 @@ def verify_sent():
 
 @login_manager.user_loader
 def load_user(user_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute(
@@ -437,6 +440,7 @@ def mask_email(email):
         return email
 
 def ensure_unique_username(base):
+    from db import get_db_connection
     base = re.sub(r"[^a-zA-Z0-9_]", "_", base)[:24] or "user"
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -522,6 +526,7 @@ def verification_link_pending(pending_id: int, raw_token: str):
     return f"{BASE_URL}/verify-pending?pid={pending_id}&token={raw_token}"
 
 def send_verification_email_pending(pending_row) -> bool:
+    from db import get_db_connection
     raw, hashed = make_verification_token()
     now = dt.datetime.utcnow()
     expires = now + dt.timedelta(hours=24)
@@ -731,6 +736,7 @@ def _startup_once():
 @app.route("/")
 @app.route("/")
 def home():
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("""
@@ -759,6 +765,7 @@ def game_images(filename):
 @limiter.limit("10 per minute")
 @csrf.exempt
 def login():
+    from db import get_db_connection
     next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
 
@@ -808,6 +815,7 @@ def login():
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
 def register():
+    from db import get_db_connection
     """
     Registration with single reCAPTCHA verify, full validation,
     and duplicate handling across both users and pending_registrations
@@ -1010,6 +1018,7 @@ def register():
 @limiter.limit("3 per hour")
 @csrf.exempt
 def resend_pending():
+    from db import get_db_connection
     email = (request.form.get("email") or "").strip().lower()
     if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
         flash("Enter a valid email.", "danger")
@@ -1040,6 +1049,7 @@ def resend_pending():
 
 @verify_bp.route("/verify-pending")
 def verify_pending():
+    from db import get_db_connection
     pid = request.args.get("pid", type=int)
     raw = request.args.get("token", type=str)
     if not pid or not raw:
@@ -1113,6 +1123,7 @@ def verify_pending():
 @limiter.limit("3 per hour")
 @login_required
 def resend_verification():
+    from db import get_db_connection
     conn = get_db_connection()
     cur = conn.cursor(dictionary=True)
     cur.execute("SELECT * FROM users WHERE id=%s", (current_user.id,))
@@ -1164,6 +1175,7 @@ def resend_verification():
 
 @verify_bp.route("/verify")
 def verify_legacy_user_flow():
+    from db import get_db_connection
     uid = request.args.get("uid", type=int)
     raw = request.args.get("token", type=str)
     if not uid or not raw:
@@ -1212,6 +1224,7 @@ def verify_legacy_user_flow():
 # -------- OAuth finalizers --------
 @app.route("/google_login")
 def google_login():
+    from db import get_db_connection
     if not google.authorized:
         flash("Google auth failed.")
         return redirect(url_for("login"))
@@ -1251,6 +1264,7 @@ def google_login():
 
 @app.route("/github_login")
 def github_login():
+    from db import get_db_connection
     if not github.authorized:
         flash("GitHub auth failed.")
         return redirect(url_for("login"))
@@ -1296,6 +1310,7 @@ def github_login():
 @limiter.limit("10 per minute")
 @login_required
 def upload():
+    from db import get_db_connection
     if request.method == "GET":
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
@@ -1439,6 +1454,7 @@ def upload():
 
 @app.route("/mods/<int:game_id>")
 def mods(game_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT * FROM games WHERE id = %s", (game_id,))
@@ -1473,6 +1489,7 @@ def mods(game_id):
 
 @app.route("/mod/<int:mod_id>")
 def mod_page(mod_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("""
@@ -1537,6 +1554,7 @@ def mod_page(mod_id):
 
 @app.route("/mods/<int:game_id>/<int:mod_id>/download")
 def download_page(game_id, mod_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT * FROM mods WHERE id=%s AND game_id=%s", (mod_id, game_id))
@@ -1549,6 +1567,7 @@ def download_page(game_id, mod_id):
 @app.route("/download/<int:mod_id>")
 @limiter.limit("5 per minute")
 def download_mod(mod_id):
+    from db import get_db_connection
     # Bot protection
     ua = (request.headers.get("User-Agent") or "").lower()
     if any(bad in ua for bad in ("python-requests", "curl", "wget")):
@@ -1579,6 +1598,7 @@ def download_mod(mod_id):
 @app.route("/edit/<int:mod_id>", methods=["GET", "POST"])
 @login_required
 def edit_mod(mod_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute(
@@ -1696,6 +1716,7 @@ from flask_wtf.csrf import validate_csrf  # keep this import
 @app.route("/mod/<int:mod_id>/like", methods=["POST"])
 @login_required
 def toggle_mod_like(mod_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT id FROM mod_votes WHERE mod_id=%s AND user_id=%s", (mod_id, current_user.id))
@@ -1713,6 +1734,7 @@ def toggle_mod_like(mod_id):
 @app.route("/comment/<int:comment_id>/like", methods=["POST"])
 @login_required
 def toggle_comment_like(comment_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT id FROM comment_votes WHERE comment_id=%s AND user_id=%s", (comment_id, current_user.id))
@@ -1731,6 +1753,7 @@ def toggle_comment_like(comment_id):
 @app.route("/account")
 @login_required
 def account():
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT * FROM mods WHERE uploader_id=%s", (current_user.id,))
@@ -1750,6 +1773,7 @@ def account():
 
 @app.route("/user/<username>")
 def user_profile(username):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT * FROM users WHERE username=%s", (username,))
@@ -1782,6 +1806,7 @@ def admin_required(func):
 @login_required
 @admin_required
 def admin_panel():
+    from db import get_db_connection
     search_query = request.args.get("q", "").strip().lower()
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -1837,6 +1862,7 @@ def admin_panel():
 @login_required
 @admin_required
 def delete_mod(mod_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM mods WHERE id=%s", (mod_id,))
@@ -1848,6 +1874,7 @@ def delete_mod(mod_id):
 @login_required
 @admin_required
 def delete_comment(comment_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM mod_comments WHERE id=%s", (comment_id,))
@@ -1859,6 +1886,7 @@ def delete_comment(comment_id):
 @login_required
 @admin_required
 def ban_user(user_id):
+    from db import get_db_connection
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET is_banned=1 WHERE id=%s", (user_id,))
@@ -1877,6 +1905,7 @@ def logout():
 # -------- Misc --------
 @app.route('/search')
 def search():
+    from db import get_db_connection
     query = request.args.get('q')
     game_id = request.args.get('game_id')  # Optional game filter
     
@@ -1956,6 +1985,7 @@ def add_header(response):
 @app.route('/set_kofi_link', methods=['POST'])
 @login_required
 def set_kofi_link():
+    from db import get_db_connection
     link = (request.form.get('kofi_link') or '').strip()
     if link and not is_valid_support_link(link):
         flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
@@ -1969,6 +1999,7 @@ def set_kofi_link():
 @app.route('/set_patreon_link', methods=['POST'])
 @login_required
 def set_patreon_link():
+    from db import get_db_connection
     link = (request.form.get('patreon_link') or '').strip()
     if link and not is_valid_support_link(link):
         flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
@@ -1982,6 +2013,7 @@ def set_patreon_link():
 @app.route('/set_paypal_link', methods=['POST'])
 @login_required
 def set_paypal_link():
+    from db import get_db_connection
     link = (request.form.get('paypal_link') or '').strip()
     if link and not is_valid_support_link(link):
         flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
@@ -2001,6 +2033,7 @@ app.register_blueprint(verify_bp)
 @limiter.limit("5 per hour")
 @csrf.exempt
 def forgot_password():
+    from db import get_db_connection
     """Password reset request - for logged-out users"""
     if request.method == "GET":
         return render_template("forgot_password.html")
@@ -2056,6 +2089,7 @@ def forgot_password():
 @app.route("/reset-password", methods=["GET", "POST"])
 @csrf.exempt
 def reset_password():
+    from db import get_db_connection
     """Handle password reset with token"""
     uid = request.args.get("uid", type=int)
     token = request.args.get("token", type=str)
@@ -2123,6 +2157,7 @@ def reset_password():
 @app.route("/change-password", methods=["GET", "POST"])
 @login_required
 def change_password():
+    from db import get_db_connection
     """Send password reset email to logged-in user (same secure flow)"""
     if request.method == "GET":
         return render_template("change_password_request.html")
@@ -2175,6 +2210,7 @@ def change_password():
 @app.route("/bookmarks")
 @login_required
 def bookmarks():
+    from db import get_db_connection
     """Display user's bookmarked games and mods"""
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -2212,6 +2248,7 @@ def bookmarks():
 @app.route("/bookmark_game/<int:game_id>", methods=["POST"])
 @login_required
 def toggle_game_bookmark(game_id):
+    from db import get_db_connection
     """Toggle bookmark status for a game"""
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
@@ -2245,6 +2282,7 @@ def toggle_game_bookmark(game_id):
 @app.route("/bookmark_mod/<int:mod_id>", methods=["POST"])
 @login_required
 def toggle_mod_bookmark(mod_id):
+    from db import get_db_connection
     """Toggle bookmark status for a mod"""
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
