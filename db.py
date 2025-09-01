@@ -1,11 +1,11 @@
 import os
 import mysql.connector
 
-DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-DB_USER = os.getenv("DB_USER", "flaskuser")
+DB_HOST = os.getenv("DB_HOST", "")
+DB_USER = os.getenv("DB_USER", "")
 DB_PASS = os.getenv("DB_PASS", "")
-DB_NAME = os.getenv("DB_NAME", "kushmods_db")
-DB_PORT = int(os.getenv("DB_PORT", "3306"))
+DB_NAME = os.getenv("DB_NAME", "")
+DB_PORT = int(os.getenv("DB_PORT", ""))
 
 def get_db_connection():
     return mysql.connector.connect(
