@@ -91,18 +91,6 @@ app.jinja_env.globals.update(
     RECAPTCHA_SITE_KEY=app.config.get("RECAPTCHA_SITE_KEY", "")
 )
 
-# cookie + url generation defaults
-app.config.update(
-    PREFERRED_URL_SCHEME = "https",
-    SESSION_COOKIE_SECURE = True,       # you’re on HTTPS
-    SESSION_COOKIE_SAMESITE = "Lax",
-    SESSION_COOKIE_DOMAIN = ".leafmods.com",   # <-- key: valid on apex + subdomains
-    REMEMBER_COOKIE_DOMAIN = ".leafmods.com",
-    WTF_CSRF_ENABLED = True,
-    WTF_CSRF_FIELD_NAME = "csrf_token",
-    WTF_CSRF_METHODS = ["POST","PUT","PATCH","DELETE"],
-)
-
 # ---------------------------
 # Create Blueprint BEFORE adding routes to it
 # ---------------------------
