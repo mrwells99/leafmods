@@ -14,8 +14,6 @@ from dotenv import load_dotenv
 
 from b2sdk.v2 import InMemoryAccountInfo, B2Api
 from PIL import Image, ImageOps
-
-import mysql.connector
 import requests
 import os
 import time
@@ -110,13 +108,6 @@ csrf = CSRFProtect(app)
 
 # Cache-busting stamp
 app.config["BUILD_VERSION"] = str(int(time.time()))
-
-# Database env
-DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-DB_USER = os.getenv("DB_USER")
-DB_PASS = os.getenv("DB_PASS")
-DB_NAME = os.getenv("DB_NAME")
-
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 
 beacon_bp = Blueprint("beacon", __name__)
@@ -217,11 +208,6 @@ def handle_csrf_error(e):
     )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
     return redirect(request.referrer or url_for("home")), 303
-
-def get_db_connection():
-    return mysql.connector.connect(
-        host=DB_HOST, user=DB_USER, password=DB_PASS, database=DB_NAME
-    )
 
 @app.before_request
 def _log_posts():

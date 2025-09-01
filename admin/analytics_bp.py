@@ -2,7 +2,7 @@
 from __future__ import annotations
 from flask import Blueprint, jsonify, request, current_app
 from mysql.connector import connect
-from app import get_db_connection
+from db import get_db_connection
 
 analytics_bp = Blueprint("analytics_bp", __name__)
 
