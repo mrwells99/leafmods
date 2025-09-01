@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, os, re
 from datetime import datetime
 from flask import request, current_app
-from mysql.connector import connect, Error as MySQLError
+from app import get_db_connection
 
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 

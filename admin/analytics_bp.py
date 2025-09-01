@@ -2,6 +2,7 @@
 from __future__ import annotations
 from flask import Blueprint, jsonify, request, current_app
 from mysql.connector import connect
+from app import get_db_connection
 
 analytics_bp = Blueprint("analytics_bp", __name__)
 
@@ -43,7 +44,7 @@ def analytics_query():
     sql += " ORDER BY ts DESC LIMIT %s"
     params.append(limit)
 
-    with connect(**current_app.config["DB_CFG"]) as cn, cn.cursor(dictionary=True) as cur:
+        with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
 
