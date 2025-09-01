@@ -791,28 +791,22 @@ def game_images(filename):
     return send_from_directory(os.path.join(app.static_folder, "img/games"), filename)
 
 @app.route("/login", methods=["GET", "POST"])
-@limiter.limit("10 per minute")
 @csrf.exempt
+@limiter.limit("10 per minute", methods=["POST"])
 def login():
-    if not verify_recaptcha():
-        flash("reCAPTCHA failed.", "danger")
-        return redirect(url_for("login"))
     from db import get_db_connection
+
     next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
 
     if request.method == "POST":
-        email_or_username = request.form["email"].strip()
-        password = request.form["password"]
-        recaptcha_token = request.form.get("g-recaptcha-response")
-
-        ok, meta = verify_recaptcha(recaptcha_token)
-        if not recaptcha_token:
-            error = "Please complete the reCAPTCHA."
-        elif not ok:
+        # ✅ Only verify on POST
+        if not verify_recaptcha():  # auto-extracts token or bypasses if disabled
             error = "reCAPTCHA verification failed. Try again."
-        if error:
-            return render_template("login.html", error=error)
+            return render_template("login.html", error=error), 429
+
+        email_or_username = (request.form.get("email") or "").strip()
+        password = request.form.get("password") or ""
 
         # auth
         conn = get_db_connection()
@@ -825,37 +819,29 @@ def login():
         cursor.close(); conn.close()
 
         if user and user.get("is_banned"):
-            flash("This account has been banned.")
+            flash("This account has been banned.", "danger")
             return redirect(url_for("login"))
 
         if user and bcrypt.check_password_hash(user["password_hash"], password):
-            login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
+            login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
             session["user"] = user["username"]
             session.modified = True
-
-            # this is what the extra route was doing — keep it here:
             try:
                 track("login", user_id=user["id"])
             except Exception:
                 current_app.logger.exception("track(login) failed")
-
             return redirect(next_page)
 
         error = "Invalid email or password."
 
+    # GET or POST fall-through
     return render_template("login.html", error=error)
+
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
+@limiter.limit("10 per minute", methods=["POST"])
 def register():
-    if not verify_recaptcha():
-        flash("reCAPTCHA failed.", "danger")
-        return redirect(url_for("login"))
     from db import get_db_connection
-    """
-    Registration with single reCAPTCHA verify, full validation,
-    and duplicate handling across both users and pending_registrations
-    for *email* and *username*.
-    """
     import logging, traceback
     from mysql.connector import IntegrityError
 
@@ -866,26 +852,15 @@ def register():
         return render_template("login.html")
 
     try:
-        app.logger.debug("POST /register form_keys=%s", list(request.form.keys()))
+        # ✅ Only verify on POST
+        if not verify_recaptcha():  # auto-extracts token or bypasses if disabled
+            flash("reCAPTCHA verification failed. Try again.", "danger")
+            return redirect(url_for("register"))
+
         username = (request.form.get("username") or "").strip()
         email    = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
         confirm  = request.form.get("confirm_password") or ""
-        rc_token = request.form.get("g-recaptcha-response")
-
-        # ---- reCAPTCHA (call ONCE)
-        rc_raw = verify_recaptcha(rc_token)
-        if isinstance(rc_raw, tuple):
-            rc_ok = bool(rc_raw[0]); rc_payload = rc_raw[1] if len(rc_raw) > 1 else None
-        elif isinstance(rc_raw, dict):
-            rc_ok = bool(rc_raw.get("success")); rc_payload = rc_raw
-        else:
-            rc_ok = bool(rc_raw); rc_payload = None
-        app.logger.info("reCAPTCHA verify once: ok=%s payload=%r", rc_ok, rc_payload)
-
-        if not rc_token or not rc_ok:
-            flash("reCAPTCHA verification failed. Try again.", "danger")
-            return redirect(url_for("register"))
 
         # ---- Validation
         if len(username) < 6:
@@ -911,12 +886,10 @@ def register():
         cursor = conn.cursor(dictionary=True)
         app.logger.debug("DB connected")
 
-        # Clean up expired
         cursor.execute(
             "DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()"
         )
 
-        # Hard bans
         cursor.execute(
             "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
             (email, username),
@@ -926,7 +899,6 @@ def register():
             flash("This email or username is banned and cannot be used.", "danger")
             return redirect(url_for("register"))
 
-        # Existing real users
         cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
         if cursor.fetchone():
             cursor.close(); conn.close()
@@ -939,17 +911,13 @@ def register():
             flash("Email already registered.", "danger")
             return redirect(url_for("register"))
 
-        # Pending by email and by username
         cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
         pending_by_email = cursor.fetchone()
 
-        # Might be a different email already holding this username
         cursor.execute("SELECT * FROM pending_registrations WHERE username=%s", (username,))
         pending_by_username = cursor.fetchone()
 
-        # If another email reserved this username, block with friendly message
         if pending_by_username and (not pending_by_email or pending_by_username["id"] != pending_by_email.get("id")):
-            # If it's the same row (same email+username), we’ll just reuse it below.
             if pending_by_username["email"].lower() != email:
                 cursor.close(); conn.close()
                 flash("Username already taken.", "danger")
@@ -959,8 +927,6 @@ def register():
 
         try:
             if pending_by_email:
-                # Reuse same email row
-                app.logger.debug("Updating existing pending (by email) id=%s", pending_by_email["id"])
                 cursor.execute(
                     """
                     UPDATE pending_registrations
@@ -975,10 +941,7 @@ def register():
                 )
                 conn.commit()
                 pending_id = pending_by_email["id"]
-
             elif pending_by_username:
-                # Same username row exists (and email matches if we didn’t early-return above)
-                app.logger.debug("Rebinding username row to this email (id=%s)", pending_by_username["id"])
                 cursor.execute(
                     """
                     UPDATE pending_registrations
@@ -993,10 +956,7 @@ def register():
                 )
                 conn.commit()
                 pending_id = pending_by_username["id"]
-
             else:
-                # Fresh insert
-                app.logger.debug("Creating new pending row")
                 cursor.execute(
                     """
                     INSERT INTO pending_registrations
@@ -1010,9 +970,7 @@ def register():
                 pending_id = cursor.lastrowid
 
         except IntegrityError as e:
-            # Race-condition fallback (unique email/username collided between checks and insert/update)
             app.logger.warning("IntegrityError during pending upsert: %s", e)
-            # Re-check owner of the clashing username/email to craft the right message
             cursor.execute("SELECT email FROM pending_registrations WHERE username=%s", (username,))
             row_u = cursor.fetchone()
             if row_u and row_u["email"].lower() != email:
@@ -1027,17 +985,14 @@ def register():
                 flash("This email is already pending with a different username. Use that username or wait a minute and try again.", "danger")
                 return redirect(url_for("register"))
 
-            # If it’s actually ours, just proceed by reading the row back
             cursor.execute("SELECT id FROM pending_registrations WHERE email=%s", (email,))
             row = cursor.fetchone()
             pending_id = row["id"] if row else None
 
-        # Fetch the row for email send
         cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
         pending_row = cursor.fetchone()
         cursor.close(); conn.close()
 
-        app.logger.debug("Calling send_verification_email_pending for id=%s email=%s", pending_id, email)
         ok = send_verification_email_pending(pending_row)
         if not ok:
             flash("We saved your sign-up, but couldn’t send the email right now. Use ‘Resend email’ in a few minutes.", "warning")
