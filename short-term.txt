@@ -31,3 +31,5 @@ ClamAV RAM: Your logs show ClamAV is failing or timing out. You need to upgrade 
 DB security: Need to verify your MySQL user has minimal permissions (only INSERT/SELECT/UPDATE/DELETE on specific tables, not DROP/CREATE/ALTER)
 
 Community
+
+Analytics CSS
