@@ -146,22 +146,6 @@ def search():
     track("search", extra={"q": q, "n": len(results)})
     return render_template("search.html", q=q, results=results)
 
-
-
-# Upload success
-@app.post("/upload")
-def upload():
-    # ... create mod ...
-    track("upload", user_id=current_user.id, mod_id=new_mod_id, game_id=game_id)
-    return redirect(url_for("mod_detail", mod_id=new_mod_id))
-
-# Edit success
-@app.post("/mods/<int:mod_id>/edit")
-def edit_mod(mod_id):
-    # ... apply edits ...
-    track("edit", user_id=current_user.id, mod_id=mod_id)
-    return redirect(url_for("mod_detail", mod_id=mod_id))
-
 @beacon_bp.post("/api/analytics/beacon")
 def analytics_beacon():
     data = request.get_json(silent=True) or {}
@@ -805,63 +789,52 @@ def game_images(filename):
 @limiter.limit("10 per minute")
 @csrf.exempt
 def login():
+    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
-    next_page = (
-        request.form.get("next")
-        or request.args.get("next")
-        or url_for("home")
-    )
 
-    if request.method == "GET":
-        return render_template("login.html", error=None)
+    if request.method == "POST":
+        email_or_username = request.form["email"].strip()
+        password = request.form["password"]
+        recaptcha_token = request.form.get("g-recaptcha-response")
 
-    # POST:
-    email_or_username = request.form["email"].strip()
-    password = request.form["password"]
-    recaptcha_token = request.form.get("g-recaptcha-response")
+        ok, meta = verify_recaptcha(recaptcha_token)
+        if not recaptcha_token:
+            error = "Please complete the reCAPTCHA."
+        elif not ok:
+            error = "reCAPTCHA verification failed. Try again."
+        if error:
+            return render_template("login.html", error=error)
 
-    current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
+        # auth
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT * FROM users WHERE email = %s OR username = %s",
+            (email_or_username, email_or_username),
+        )
+        user = cursor.fetchone()
+        cursor.close(); conn.close()
 
-    ok, meta = verify_recaptcha(recaptcha_token)
-    if not recaptcha_token:
-        error = "Please complete the reCAPTCHA."
-    elif not ok:
-        error = "reCAPTCHA verification failed. Try again."
+        if user and user.get("is_banned"):
+            flash("This account has been banned.")
+            return redirect(url_for("login"))
 
-    if error:
-        return render_template("login.html", error=error)
+        if user and bcrypt.check_password_hash(user["password_hash"], password):
+            login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
+            session["user"] = user["username"]
+            session.modified = True
 
-    # Auth
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute(
-        "SELECT * FROM users WHERE email = %s OR username = %s",
-        (email_or_username, email_or_username),
-    )
-    user = cursor.fetchone()
-    cursor.close(); conn.close()
+            # this is what the extra route was doing — keep it here:
+            try:
+                track("login", user_id=user["id"])
+            except Exception:
+                current_app.logger.exception("track(login) failed")
 
-    if user and user.get("is_banned"):
-        flash("This account has been banned.")
-        return redirect(url_for("login"))
+            return redirect(next_page)
 
-    if user and bcrypt.check_password_hash(user["password_hash"], password):
-        current_app.logger.info("LOGIN OK user_id=%s email=%s", user["id"], user["email"])
-        login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
-        session["user"] = user["username"]
-        session.modified = True
+        error = "Invalid email or password."
 
-        # analytics
-        try:
-            track("login", user_id=user["id"])
-        except Exception as e:
-            current_app.logger.warning("track(login) failed: %s", e)
-
-        return redirect(next_page)
-
-    # fallthrough: bad creds
-    return render_template("login.html", error="Invalid email or password.")
-
+    return render_template("login.html", error=error)
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
 def register():
@@ -1637,64 +1610,80 @@ def edit_mod(mod_id):
     )
     mod = cursor.fetchone()
     if not mod:
-        conn.close(); abort(404)
+        conn.close()
+        abort(404)
 
-    if request.method == "POST":
-        title = bleach.clean(request.form.get("mod_name", "").strip(), tags=[], attributes={}, strip=True)
-        description = bleach.clean(request.form.get("description", "").strip(), tags=[], attributes={}, strip=True)
-        version = bleach.clean(request.form.get("version", "").strip(), tags=[], attributes={}, strip=True)
-        tags_text = bleach.clean(request.form.get("tags", "").strip(), tags=[], attributes={}, strip=True)
-        dependencies = bleach.clean(request.form.get("dependencies", "").strip(), tags=[], attributes={}, strip=True)
-        mod_file = request.files.get("mod_file")
-        thumbnail = request.files.get("thumbnail")
-        game_version = bleach.clean(request.form.get("game_version", "").strip(), tags=[], attributes={}, strip=True)
+    if request.method == "GET":
+        conn.close()
+        return render_template("edit_mod.html", mod=mod)
 
-        update_fields = {
-            "title": title,
-            "description": description,
-            "version": version,
-            "game_version": game_version,
-            "tags": tags_text,
-            "dependencies": dependencies,
-        }
+    # ----- POST -----
+    title = bleach.clean(request.form.get("mod_name", "").strip(), tags=[], attributes={}, strip=True)
+    description = bleach.clean(request.form.get("description", "").strip(), tags=[], attributes={}, strip=True)
+    version = bleach.clean(request.form.get("version", "").strip(), tags=[], attributes={}, strip=True)
+    tags_text = bleach.clean(request.form.get("tags", "").strip(), tags=[], attributes={}, strip=True)
+    dependencies = bleach.clean(request.form.get("dependencies", "").strip(), tags=[], attributes={}, strip=True)
+    mod_file = request.files.get("mod_file")
+    thumbnail = request.files.get("thumbnail")
+    game_version = bleach.clean(request.form.get("game_version", "").strip(), tags=[], attributes={}, strip=True)
 
-        game_slug = slugify(mod["game_name"])
-        mod_slug = slugify(title or mod["title"])
+    update_fields = {
+        "title": title,
+        "description": description,
+        "version": version,
+        "game_version": game_version,
+        "tags": tags_text,
+        "dependencies": dependencies,
+    }
 
-        if mod_file and mod_file.filename.lower().endswith(".zip"):
-            safe_mod_filename = secure_filename(mod_file.filename)
-            if "/" in safe_mod_filename or "\\" in safe_mod_filename:
-                flash("Invalid filename!", "danger")
-                return redirect(url_for("edit_mod", mod_id=mod_id))
-            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_z:
-                mod_file.save(tmp_z.name)
-                new_url = upload_to_b2(tmp_z.name, f"{game_slug}/{mod_slug}.zip")
-            try: os.remove(tmp_z.name)
-            except Exception: pass
-            if new_url:
-                update_fields["file_url"] = new_url
+    game_slug = slugify(mod["game_name"])
+    mod_slug = slugify(title or mod["title"])
 
-        if thumbnail and thumbnail.filename:
-            base = f"{game_slug}/{mod_slug}_thumb"
-            t800, t400 = save_web_images(thumbnail, base)
-            if t800 or t400:
-                update_fields["thumbnail_url"] = t800 or t400
-
-        sql = "UPDATE mods SET " + ", ".join([f"{field} = %s" for field in update_fields.keys()]) + " WHERE id = %s"
-        values = list(update_fields.values()) + [mod_id]
-        try:
-            cursor.execute(sql, values)
-            conn.commit()
-        except Exception as e:
-            app.logger.error("SQL update failed: %s", e)
-            conn.rollback()
-            abort(500)
-        finally:
+    # optional new zip
+    if mod_file and mod_file.filename.lower().endswith(".zip"):
+        safe_mod_filename = secure_filename(mod_file.filename)
+        if "/" in safe_mod_filename or "\\" in safe_mod_filename:
+            flash("Invalid filename!", "danger")
             conn.close()
-        return redirect(url_for("account"))
+            return redirect(url_for("edit_mod", mod_id=mod_id))
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_z:
+            mod_file.save(tmp_z.name)
+            new_url = upload_to_b2(tmp_z.name, f"{game_slug}/{mod_slug}.zip")
+        try:
+            os.remove(tmp_z.name)
+        except Exception:
+            pass
+        if new_url:
+            update_fields["file_url"] = new_url
 
-    conn.close()
-    return render_template("edit_mod.html", mod=mod)
+    # optional new thumbnail
+    if thumbnail and thumbnail.filename:
+        base = f"{game_slug}/{mod_slug}_thumb"
+        t800, t400 = save_web_images(thumbnail, base)
+        if t800 or t400:
+            update_fields["thumbnail_url"] = t800 or t400
+
+    sql = "UPDATE mods SET " + ", ".join([f"{field} = %s" for field in update_fields.keys()]) + " WHERE id = %s"
+    values = list(update_fields.values()) + [mod_id]
+
+    try:
+        cursor.execute(sql, values)
+        conn.commit()
+    except Exception as e:
+        app.logger.error("SQL update failed: %s", e)
+        conn.rollback()
+        conn.close()
+        abort(500)
+    finally:
+        conn.close()
+
+    # analytics (best-effort)
+    try:
+        track("edit", user_id=current_user.id, mod_id=mod_id)
+    except Exception:
+        current_app.logger.debug("track(edit) failed", exc_info=True)
+
+    return redirect(url_for("account"))
 
 # -------- Comments & Likes --------
 BANNED_KEYWORDS = [
