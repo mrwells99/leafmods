@@ -46,7 +46,6 @@ def analytics_query():
     sql += " ORDER BY ts DESC LIMIT %s"
     params.append(limit)
 
-    # FIXED: no stray indent; open connection, then cursor
     with get_db_connection() as cn:
         cur = cn.cursor(dictionary=True)
         try:
@@ -54,5 +53,4 @@ def analytics_query():
             rows = cur.fetchall()
         finally:
             cur.close()
-
     return jsonify(rows)
