@@ -122,6 +122,22 @@ SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 
 beacon_bp = Blueprint("beacon", __name__)
 
+def get_mod(mod_id):
+    """Helper function to get a single mod by ID"""
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("""
+        SELECT m.*, g.name AS game_name,
+            u.username AS uploader_username
+        FROM mods m
+        JOIN users u ON m.uploader_id = u.id
+        JOIN games g ON m.game_id = g.id
+        WHERE m.id = %s
+    """, (mod_id,))
+    mod = cursor.fetchone()
+    conn.close()
+    return mod
+    
 @app.get("/mods/<int:mod_id>")
 def mod_detail(mod_id):
     mod = get_mod(mod_id)  # your function
