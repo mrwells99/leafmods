@@ -711,6 +711,12 @@ def verify_recaptcha(token: str | None = None):
 # ---------------------------
 # Static setup
 # ---------------------------
+def ensure_mods_storage():
+    mods_dir = os.path.join(app.static_folder, "mods")
+    if os.path.islink(mods_dir): return
+    os.makedirs(mods_dir, exist_ok=True)
+    app.logger.warning("Created local static/mods directory.")
+
 _asset_hash = {}
 def _hash_file(p: Path):
     h = hashlib.md5()
