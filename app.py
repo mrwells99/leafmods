@@ -146,14 +146,6 @@ def search():
     track("search", extra={"q": q, "n": len(results)})
     return render_template("search.html", q=q, results=results)
 
-# Auth success
-@app.post("/login")
-def login():
-    # ... validate ...
-    resp = do_login()  # your function
-    track("login", user_id=current_user.id)
-    return resp
-
 @app.post("/register")
 def register():
     # on success:
@@ -817,49 +809,62 @@ def game_images(filename):
 @limiter.limit("10 per minute")
 @csrf.exempt
 def login():
-    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
     error = None
+    next_page = (
+        request.form.get("next")
+        or request.args.get("next")
+        or url_for("home")
+    )
 
-    if request.method == "POST":
-        email_or_username = request.form["email"].strip()
-        password = request.form["password"]
-        recaptcha_token = request.form.get("g-recaptcha-response")
+    if request.method == "GET":
+        return render_template("login.html", error=None)
 
-        current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
+    # POST:
+    email_or_username = request.form["email"].strip()
+    password = request.form["password"]
+    recaptcha_token = request.form.get("g-recaptcha-response")
 
-        ok, meta = verify_recaptcha(recaptcha_token)
-        if not recaptcha_token:
-            error = "Please complete the reCAPTCHA."
-        elif not ok:
-            error = "reCAPTCHA verification failed. Try again."
+    current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
 
-        if error:
-            return render_template("login.html", error=error)
+    ok, meta = verify_recaptcha(recaptcha_token)
+    if not recaptcha_token:
+        error = "Please complete the reCAPTCHA."
+    elif not ok:
+        error = "reCAPTCHA verification failed. Try again."
 
-        # ✅ Only reach here if captcha OK — now do auth
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT * FROM users WHERE email = %s OR username = %s",
-            (email_or_username, email_or_username),
-        )
-        user = cursor.fetchone()
-        cursor.close(); conn.close()
+    if error:
+        return render_template("login.html", error=error)
 
-        if user and user.get("is_banned"):
-            flash("This account has been banned.")
-            return redirect(url_for("login"))
+    # Auth
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        "SELECT * FROM users WHERE email = %s OR username = %s",
+        (email_or_username, email_or_username),
+    )
+    user = cursor.fetchone()
+    cursor.close(); conn.close()
 
-        if user and bcrypt.check_password_hash(user["password_hash"], password):
-            current_app.logger.info("LOGIN OK user_id=%s email=%s", user["id"], user["email"])
-            login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
-            session["user"] = user["username"]
-            session.modified = True
-            return redirect(next_page)
+    if user and user.get("is_banned"):
+        flash("This account has been banned.")
+        return redirect(url_for("login"))
 
-        error = "Invalid email or password."
+    if user and bcrypt.check_password_hash(user["password_hash"], password):
+        current_app.logger.info("LOGIN OK user_id=%s email=%s", user["id"], user["email"])
+        login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
+        session["user"] = user["username"]
+        session.modified = True
 
-    return render_template("login.html", error=error)
+        # analytics
+        try:
+            track("login", user_id=user["id"])
+        except Exception as e:
+            current_app.logger.warning("track(login) failed: %s", e)
+
+        return redirect(next_page)
+
+    # fallthrough: bad creds
+    return render_template("login.html", error="Invalid email or password.")
 
 @app.route("/register", methods=["GET", "POST"])
 @csrf.exempt
