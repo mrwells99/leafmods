@@ -44,7 +44,7 @@ from flask import request, current_app
 from flask import Blueprint, request, jsonify
 from admin.analytics_bp import analytics_bp
 from routes.analytics_beacon import beacon_bp
-
+from mysql.connector.errors import Error as MySQLError
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
 server_env = "/etc/leafmods.env"
@@ -179,7 +179,7 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
             datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id,
             ref, _h(ua), _h(ip), json.dumps(extra or {})
         )
-        with _get_db() as cn, cn.cursor() as cur:
+        with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
             cur.execute("""
                 INSERT INTO analytics_events
                   (ts, event_type, user_id, sid_hash, mod_id, game_id, referrer, ua_hash, ip_hash, extra)
