@@ -32,6 +32,9 @@ class StagingConfig(BaseConfig):
     SESSION_COOKIE_DOMAIN = None
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = "Lax"
+    RECAPTCHA_ENABLED = False
+    RECAPTCHA_SITE_KEY = ""
+    RECAPTCHA_SECRET_KEY = ""
 
 class ProductionConfig(BaseConfig):
     DEBUG = False
