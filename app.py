@@ -130,22 +130,6 @@ def mod_detail(mod_id):
         track("view", user_id=uid, mod_id=mod.id, game_id=mod.game_id)
     return render_template("mod_detail.html", mod=mod)
 
-# Download (do before redirect to B2/CDN)
-@app.get("/download/<int:mod_id>")
-def download_mod(mod_id):
-    mod = get_mod(mod_id)
-    uid = current_user.id if current_user.is_authenticated else None
-    track("download", user_id=uid, mod_id=mod.id, game_id=mod.game_id)
-    return redirect(mod.file_url)
-
-# Search (POST/GET depending on your app)
-@app.post("/search")
-def search():
-    q = request.form.get("q","")[:128]
-    results = do_search(q)         # your function
-    track("search", extra={"q": q, "n": len(results)})
-    return render_template("search.html", q=q, results=results)
-
 @beacon_bp.post("/api/analytics/beacon")
 def analytics_beacon():
     data = request.get_json(silent=True) or {}
@@ -1579,19 +1563,31 @@ def download_page(game_id, mod_id):
 @app.route("/download/<int:mod_id>")
 @limiter.limit("5 per minute")
 def download_mod(mod_id):
+    # Bot protection
     ua = (request.headers.get("User-Agent") or "").lower()
     if any(bad in ua for bad in ("python-requests", "curl", "wget")):
         abort(403)
+    
+    # Get mod from database
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT * FROM mods WHERE id=%s", (mod_id,))
     mod = cursor.fetchone()
+    
     if not mod:
         conn.close()
         return "Mod not found", 404
+    
+    # Update download count
     cursor.execute("UPDATE mods SET downloads = downloads + 1 WHERE id=%s", (mod_id,))
     conn.commit()
     conn.close()
+    
+    # Analytics tracking
+    uid = current_user.id if current_user.is_authenticated else None
+    track("download", user_id=uid, mod_id=mod["id"], game_id=mod["game_id"])
+    
+    # Redirect to file
     return redirect(mod["file_url"])
 
 @app.route("/edit/<int:mod_id>", methods=["GET", "POST"])
@@ -1896,15 +1892,39 @@ def logout():
 @app.route('/search')
 def search():
     query = request.args.get('q')
+    game_id = request.args.get('game_id')  # Optional game filter
+    
     if not query:
         return jsonify({'games': [], 'mods': []})
+    
     try:
         query = query.lower()
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM games WHERE LOWER(name) LIKE %s", ('%' + query + '%',))
-        games = cursor.fetchall()
-        cursor.execute("SELECT * FROM mods WHERE LOWER(title) LIKE %s", ('%' + query + '%',))
+        
+        # Search games (only if no game_id filter)
+        games = []
+        if not game_id:
+            cursor.execute("SELECT * FROM games WHERE LOWER(name) LIKE %s", ('%' + query + '%',))
+            games = cursor.fetchall()
+        
+        # Search mods
+        if game_id:
+            cursor.execute("""
+                SELECT m.*, u.username as uploader_username 
+                FROM mods m 
+                JOIN users u ON m.uploader_id = u.id 
+                WHERE m.game_id = %s AND LOWER(m.title) LIKE %s 
+                ORDER BY m.downloads DESC
+            """, (game_id, '%' + query + '%'))
+        else:
+            cursor.execute("""
+                SELECT m.*, u.username as uploader_username 
+                FROM mods m 
+                JOIN users u ON m.uploader_id = u.id 
+                WHERE LOWER(m.title) LIKE %s 
+                ORDER BY m.downloads DESC
+            """, ('%' + query + '%',))
         mods = cursor.fetchall()
         
         # Add bookmark status
@@ -1921,12 +1941,16 @@ def search():
             game['is_bookmarked'] = game['id'] in bookmarked_games
         for mod in mods:
             mod['is_bookmarked'] = mod['id'] in bookmarked_mods
-            
+        
         conn.close()
+        
+        # Analytics tracking
+        track("search", extra={"q": query, "n": len(games) + len(mods)})
+        
         return jsonify({'games': games, 'mods': mods})
+        
     except Exception as e:
-        print("Error in /search route:")
-        print(e)
+        print("Error in /search route:", e)
         return jsonify({'error': str(e)}), 500
 
 @app.route("/privacy-policy")
@@ -2162,45 +2186,6 @@ def change_password():
     
     return redirect(url_for("account"))
 
-@app.route('/search_mods')
-def search_mods():
-    query = request.args.get('q')
-    game_id = request.args.get('game_id')
-    
-    if not query or not game_id:
-        return jsonify({'mods': []})
-        
-    try:
-        query = query.lower()
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        
-        cursor.execute("""
-            SELECT m.*, u.username as uploader_username 
-            FROM mods m 
-            JOIN users u ON m.uploader_id = u.id 
-            WHERE m.game_id = %s AND LOWER(m.title) LIKE %s 
-            ORDER BY m.downloads DESC
-        """, (game_id, '%' + query + '%'))
-        
-        mods = cursor.fetchall()
-        
-        # Add bookmark status
-        bookmarked_mods = set()
-        if current_user.is_authenticated:
-            cursor.execute("SELECT mod_id FROM mod_bookmarks WHERE user_id = %s", (current_user.id,))
-            bookmarked_mods = {row["mod_id"] for row in cursor.fetchall()}
-            
-        for mod in mods:
-            mod['is_bookmarked'] = mod['id'] in bookmarked_mods
-        
-        conn.close()
-        return jsonify({'mods': mods})
-        
-    except Exception as e:
-        print("Error in /search_mods route:", e)
-        return jsonify({'error': str(e)}), 500
-
 @app.route("/bookmarks")
 @login_required
 def bookmarks():
@@ -2299,78 +2284,6 @@ def toggle_mod_bookmark(mod_id):
         return jsonify({"bookmarked": bookmarked})
     
     return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
-
-# GET: show form (keeps endpoint name "login" so url_for("login") still works)
-@app.get("/login", endpoint="login")
-def login_get():
-    return render_template("login.html", error=None)
-
-# POST: process form (different endpoint name)
-@app.post("/login", endpoint="login_post")
-@limiter.limit("10 per minute")
-@csrf.exempt
-def login_post():
-    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
-    error = None
-
-    email_or_username = request.form["email"].strip()
-    password = request.form["password"]
-    recaptcha_token = request.form.get("g-recaptcha-response")
-
-    current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
-
-    ok, meta = verify_recaptcha(recaptcha_token)
-    if not recaptcha_token:
-        error = "Please complete the reCAPTCHA."
-    elif not ok:
-        error = "reCAPTCHA verification failed. Try again."
-    if error:
-        return render_template("login.html", error=error)
-
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute(
-        "SELECT * FROM users WHERE email = %s OR username = %s",
-        (email_or_username, email_or_username),
-    )
-    user = cursor.fetchone()
-    cursor.close(); conn.close()
-
-    if user and user.get("is_banned"):
-        flash("This account has been banned.")
-        return redirect(url_for("login"))
-
-    if user and bcrypt.check_password_hash(user["password_hash"], password):
-        current_app.logger.info("LOGIN OK user_id=%s email=%s", user["id"], user["email"])
-        login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
-        session["user"] = user["username"]
-        session.modified = True
-        # analytics on success
-        try:
-            track("login", user_id=user["id"])
-        except Exception as e:
-            current_app.logger.warning("track(login) failed: %s", e)
-        return redirect(next_page)
-
-    return render_template("login.html", error="Invalid email or password.")
-
-# GET: show form (keeps endpoint name "register")
-@app.get("/register", endpoint="register")
-def register_get():
-    return render_template("register.html", error=None)
-
-# POST: process form (different endpoint name)
-@app.post("/register", endpoint="register_post")
-@limiter.limit("5 per minute")
-@csrf.exempt
-def register_post():
-    # validate fields, captcha, uniqueness checks, etc...
-    # create user, maybe auto-login, then:
-    try:
-        track("register", user_id=new_user_id)
-    except Exception as e:
-        current_app.logger.warning("track(register) failed: %s", e)
-    return redirect(url_for("home"))
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")

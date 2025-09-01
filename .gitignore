@@ -4,3 +4,4 @@ __pycache__/
 .env
 scripts/
 notes.txt
+app.py.bak
