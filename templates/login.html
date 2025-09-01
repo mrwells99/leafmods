@@ -90,7 +90,9 @@
 
           <button id="register-btn" type="submit" class="auth-btn-submit">Register</button>
 
-          <div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
+          {% if RECAPTCHA_ENABLED %}
+            <div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
+          {% endif %}
 
           <div class="other-sign-in">
             <span class="span-line">_______</span>
