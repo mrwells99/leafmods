@@ -146,11 +146,7 @@ def search():
     track("search", extra={"q": q, "n": len(results)})
     return render_template("search.html", q=q, results=results)
 
-@app.post("/register")
-def register():
-    # on success:
-    track("signup", user_id=new_user_id)
-    return redirect(url_for("home"))
+
 
 # Upload success
 @app.post("/upload")
