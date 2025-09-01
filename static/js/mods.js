@@ -22,3 +22,33 @@ document.addEventListener('DOMContentLoaded', function () {
   guardForm('register-form', 'register-btn');
   // Remove the template syntax line that was causing issues
 });
+
+const modsBookmarkButton = document.querySelector('.mods-bookmark-button')
+const bookmarkPic = document.querySelector('.mods-bookmark-button>img')
+let bookmarked = false
+
+function bookmarkButton() {
+  modsBookmarkButton.addEventListener('click', () => {
+    if (!bookmarked) {
+      modsBookmarkButton.disabled = true
+      modsBookmarkButton.classList.remove('mods-bookmark-button-unpress')
+      modsBookmarkButton.classList.add('mods-bookmark-button-press')
+      bookmarkPic.src = '/static/img/bookmark-leafmods.jpg'
+      bookmarked = true
+      setTimeout(() => {
+        modsBookmarkButton.disabled = false
+      },400)
+    } else {
+        modsBookmarkButton.disabled = true
+        modsBookmarkButton.classList.remove('mods-bookmark-button-press')
+        modsBookmarkButton.classList.add('mods-bookmark-button-unpress')
+        bookmarkPic.src = '/static/img/bookmark-outline-leafmods.jpeg'
+        bookmarked = false
+        setTimeout(() => {
+          modsBookmarkButton.disabled = false
+        },400)
+    }
+      
+  })
+}
+bookmarkButton()

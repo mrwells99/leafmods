@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mods.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  <script defer src="{{ url_for('static', filename='js/mods.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body>
 <header>
@@ -66,10 +67,10 @@
       </div>
     </div>
     <div class="search-bar-container">
-      <input type="text" id="search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+      <input type="text" id="mods-search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
     </div>
     <button class="mods-bookmark-button">
-      <img src="" alt="">
+      <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
     </button>
   </div>
     
