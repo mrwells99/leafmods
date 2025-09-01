@@ -1,7 +1,6 @@
 # admin/analytics_bp.py
 from __future__ import annotations
 from flask import Blueprint, jsonify, request
-from db import get_db_connection
 
 analytics_bp = Blueprint("analytics_bp", __name__)
 
