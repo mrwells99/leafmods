@@ -41,7 +41,7 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
             json.dumps(extra or {}),
         )
 
-        with connect(**current_app.config["DB_CFG"]) as cn, cn.cursor() as cur:
+        with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
             cur.execute(
                 """
                 INSERT INTO analytics_events
