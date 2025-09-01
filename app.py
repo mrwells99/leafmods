@@ -182,8 +182,9 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
         with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
             cur.execute("""
                 INSERT INTO analytics_events
-                  (ts, event_type, user_id, sid_hash, mod_id, game_id, referrer, ua_hash, ip_hash, extra)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    (ts, `type`, user_id, sid_hash, mod_id, game_id, ref_host, ua_hash, ip_hash, extra)
+                VALUES
+                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, payload)
             cn.commit()
     except MySQLError:
