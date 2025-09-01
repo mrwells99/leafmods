@@ -22,7 +22,7 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
         raw_sid = request.cookies.get(current_app.config.get("SESSION_COOKIE_NAME", "session")) or ""
         sid_hash = _h(raw_sid) if raw_sid else None
 
-        row = (datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id, ref, _h(ua), _h(ip), json.dumps(extra or {>
+        row = (datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id, ref, _h(ua), _h(ip), json.dumps(extra or {})
         with connect(**current_app.config["DB_CFG"]) as cn, cn.cursor() as cur:
             cur.execute("""
                 INSERT INTO analytics_events
