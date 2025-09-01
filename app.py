@@ -78,6 +78,14 @@ RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
 app.register_blueprint(analytics_bp)
 app.register_blueprint(beacon_bp)
+app.config["DB_CFG"] = {
+    "host": os.getenv("DB_HOST", "127.0.0.1"),
+    "user": os.getenv("DB_USER", "leafmods"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_NAME", "leafmods"),
+    "port": int(os.getenv("DB_PORT", "3306")),
+    "autocommit": True,
+}
 
 # trust proxy headers (nginx -> gunicorn)
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -703,15 +711,6 @@ def verify_recaptcha(token: str | None = None):
 # ---------------------------
 # Static setup
 # ---------------------------
-def ensure_mods_storage():
-    mods_dir = os.path.join(app.static_folder, "mods")
-    if os.path.islink(mods_dir): return
-    if os.path.exists(mods_dir):
-        app.logger.warning("static/mods exists but is not a symlink; proceeding.")
-        return
-    os.makedirs(mods_dir, exist_ok=True)
-    app.logger.warning("Created local static/mods directory.")
-
 _asset_hash = {}
 def _hash_file(p: Path):
     h = hashlib.md5()

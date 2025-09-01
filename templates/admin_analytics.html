@@ -1,5 +1,6 @@
 {% extends "admin.html" %}
 {% block content %}
+<meta name="csrf-token" content="{{ csrf_token() }}">
 
 <div class="analytics-header">
   <h1>Analytics</h1>
