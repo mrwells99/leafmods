@@ -1,41 +1,56 @@
-import json, os, re, hashlib
+# utilities/analytics.py
+from __future__ import annotations
+import json, os, re
 from datetime import datetime
 from flask import request, current_app
 from mysql.connector import connect, Error as MySQLError
 
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 
-def _h(s):
+
+def _h(s: str | None):
     if not s:
         return None
-    return hashlib.sha256(SALT + s.encode("utf-8")).digest()
+    # local import keeps top-level import small
+    import hashlib as _hashlib
+    return _hashlib.sha256(SALT + s.encode("utf-8")).digest()
 
-def track(event_type, *, user_id=None, mod_id=None, game_id=None, extra=None) -> None:
-    """
-    Best-effort, non-blocking analytics insert into analytics_events.
-    Never raises; failures are swallowed.
-    """
+
+def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=None) -> None:
+    """Best-effort, non-blocking analytics insert."""
     try:
-        ua  = (request.headers.get("User-Agent") or "")[:300]
-        ip  = (request.headers.get("X-Forwarded-For") or request.remote_addr or "")[:100]
+        ua = (request.headers.get("User-Agent") or "")[:300]
+        ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "")[:100]
         ref = request.referrer or None
         if ref:
-            # Strip querystring for privacy and length-limit
-            ref = re.sub(r"\\?.*$", "", ref)[:500]
+            ref = re.sub(r"\?.*$", "", ref)[:500]
 
         raw_sid = request.cookies.get(current_app.config.get("SESSION_COOKIE_NAME", "session")) or ""
         sid_hash = _h(raw_sid) if raw_sid else None
 
-        # keep this one-line to avoid paste truncation
-        row = (datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id, ref, _h(ua), _h(ip), json.dumps(extra or {}))
+        row = (
+            datetime.utcnow(),
+            event_type,
+            user_id,
+            sid_hash,
+            mod_id,
+            game_id,
+            ref,
+            _h(ua),
+            _h(ip),
+            json.dumps(extra or {}),
+        )
 
         with connect(**current_app.config["DB_CFG"]) as cn, cn.cursor() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 INSERT INTO analytics_events
-                    (ts,event_type,user_id,sid_hash,mod_id,game_id,referrer,ua_hash,ip_hash,extra)
+                  (ts,event_type,user_id,sid_hash,mod_id,game_id,referrer,ua_hash,ip_hash,extra)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            """, row)
+                """,
+                row,
+            )
             cn.commit()
     except (MySQLError, Exception):
-        # Never let analytics break the request path
+        # swallow errors; analytics should never break requests
         pass
