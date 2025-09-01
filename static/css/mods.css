@@ -79,3 +79,12 @@
 .mods-bookmark-button {
 
 }
+
+.mods-overview-right-bottom .stat {
+  color: #fff; /* or whatever your base text color is */
+}
+
+.mods-overview-right-bottom .sep {
+  margin: 0 5px;
+  color: #aaa; /* faded separator color if you want */
+}
