@@ -137,14 +137,6 @@ def get_mod(mod_id):
     mod = cursor.fetchone()
     conn.close()
     return mod
-    
-@app.get("/mods/<int:mod_id>")
-def mod_detail(mod_id):
-    mod = get_mod(mod_id)  # your function
-    if mod:
-        uid = current_user.id if current_user.is_authenticated else None
-        track("view", user_id=uid, mod_id=mod.id, game_id=mod.game_id)
-    return render_template("mod_detail.html", mod=mod)
 
 @beacon_bp.post("/api/analytics/beacon")
 def analytics_beacon():
