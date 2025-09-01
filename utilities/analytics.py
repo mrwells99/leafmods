@@ -39,4 +39,4 @@ def track(event_type, *, user_id=None, mod_id=None, game_id=None, extra=None) ->
     except (MySQLError, Exception):
         # Never let analytics break the request path
         pass
-PY'
+PY
