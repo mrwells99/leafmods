@@ -42,7 +42,6 @@ from datetime import datetime
 from urllib.parse import urlparse
 from flask import request, current_app
 from flask import Blueprint, request, jsonify
-from utilities.analytics import track
 from admin.analytics_bp import analytics_bp
 from routes.analytics_beacon import beacon_bp
 
@@ -111,6 +110,8 @@ app.config["BUILD_VERSION"] = str(int(time.time()))
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 
 beacon_bp = Blueprint("beacon", __name__)
+
+from utilities.analytics import track
 
 def get_mod(mod_id):
     """Helper function to get a single mod by ID"""
