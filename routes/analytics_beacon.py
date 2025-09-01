@@ -1,10 +1,8 @@
 from __future__ import annotations
 from flask import Blueprint, request, jsonify
 from utilities.analytics import track
-from flask import Blueprint, request, jsonify
-from yourapp import csrf   # import the same csrf you created above
 
-beacon_bp = Blueprint("beacon", __name__, url_prefix="/api")
+beacon_bp = Blueprint("beacon", __name__)
 
 @beacon_bp.post("/api/analytics/beacon")
 def analytics_beacon():
