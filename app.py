@@ -2315,5 +2315,77 @@ def toggle_mod_bookmark(mod_id):
     
     return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
 
+# GET: show form (keeps endpoint name "login" so url_for("login") still works)
+@app.get("/login", endpoint="login")
+def login_get():
+    return render_template("login.html", error=None)
+
+# POST: process form (different endpoint name)
+@app.post("/login", endpoint="login_post")
+@limiter.limit("10 per minute")
+@csrf.exempt
+def login_post():
+    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
+    error = None
+
+    email_or_username = request.form["email"].strip()
+    password = request.form["password"]
+    recaptcha_token = request.form.get("g-recaptcha-response")
+
+    current_app.logger.debug("reCAPTCHA token len=%s", len(recaptcha_token or ""))
+
+    ok, meta = verify_recaptcha(recaptcha_token)
+    if not recaptcha_token:
+        error = "Please complete the reCAPTCHA."
+    elif not ok:
+        error = "reCAPTCHA verification failed. Try again."
+    if error:
+        return render_template("login.html", error=error)
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        "SELECT * FROM users WHERE email = %s OR username = %s",
+        (email_or_username, email_or_username),
+    )
+    user = cursor.fetchone()
+    cursor.close(); conn.close()
+
+    if user and user.get("is_banned"):
+        flash("This account has been banned.")
+        return redirect(url_for("login"))
+
+    if user and bcrypt.check_password_hash(user["password_hash"], password):
+        current_app.logger.info("LOGIN OK user_id=%s email=%s", user["id"], user["email"])
+        login_user(User(user["id"], user["username"], user["email"], user["is_admin"]))
+        session["user"] = user["username"]
+        session.modified = True
+        # analytics on success
+        try:
+            track("login", user_id=user["id"])
+        except Exception as e:
+            current_app.logger.warning("track(login) failed: %s", e)
+        return redirect(next_page)
+
+    return render_template("login.html", error="Invalid email or password.")
+
+# GET: show form (keeps endpoint name "register")
+@app.get("/register", endpoint="register")
+def register_get():
+    return render_template("register.html", error=None)
+
+# POST: process form (different endpoint name)
+@app.post("/register", endpoint="register_post")
+@limiter.limit("5 per minute")
+@csrf.exempt
+def register_post():
+    # validate fields, captcha, uniqueness checks, etc...
+    # create user, maybe auto-login, then:
+    try:
+        track("register", user_id=new_user_id)
+    except Exception as e:
+        current_app.logger.warning("track(register) failed: %s", e)
+    return redirect(url_for("home"))
+
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
