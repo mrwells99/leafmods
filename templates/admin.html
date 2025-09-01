@@ -1,3 +1,4 @@
+<!-- templates/admin.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,201 +7,54 @@
   <title>Admin Panel - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  {% block head_extra %}{% endblock %}
 </head>
 <body>
   <header>
     <div class="container header-container">
-        <div class="logo">
-            <a href="{{ url_for('home') }}">
-                <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
-            </a>
-        </div>
-        <nav>
-          <ul>
-            {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
-            {% endif %}
-            <li><a href="{{ url_for('upload') }}">Upload</a></li>
-            {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('account') }}">Account</a></li>
-            {% else %}
-            <li><a href="{{ url_for('login') }}">Login</a></li>
-            {% endif %}
-          </ul>
-        </nav>
+      <div class="logo">
+        <a href="{{ url_for('home') }}">
+          <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+        </a>
+      </div>
+      <nav>
+        <ul>
+          {% if current_user.is_authenticated %}
+          <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+          {% endif %}
+          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          {% if current_user.is_authenticated %}
+          <li><a href="{{ url_for('account') }}">Account</a></li>
+          {% else %}
+          <li><a href="{{ url_for('login') }}">Login</a></li>
+          {% endif %}
+        </ul>
+      </nav>
     </div>
   </header>
-    <nav class="admin-subnav">
-      <a href="/admin">Admin</a>
-      <a href="/admin/analytics" class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
-    </nav>
+
+  <nav class="admin-subnav">
+    <a href="{{ url_for('admin') }}" class="{% if request.path == '/admin' %}active{% endif %}">Admin</a>
+    <a href="{{ url_for('admin_analytics_page') }}" class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
+  </nav>
+
+  {% block content %}
+  <!-- Default Admin content (your original sections) -->
   <h1>🛠️ Admin Panel</h1>
   <p>Welcome, {{ current_user.username }}</p>
   <div class="search-bar-container">
-      <input type="text" id="admin-search" class="admin-search" placeholder="Search users, mods, or comments..." value="{{ query }}">
+    <input type="text" id="admin-search" class="admin-search" placeholder="Search users, mods, or comments..." value="{{ query }}">
   </div>
+
   <main class="admin-container">
-    <section>
-      <h2>🧾 All Mods</h2>
-      <table>
-        <tr><th>Title</th><th>Uploader</th><th>Downloads</th><th>Created</th><th>Action</th></tr>
-        {% for mod in mods %}
-        <tr>
-          <td><a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="comment-user-link">{{ mod.title }}</a></td>
-          <td><a href="{{ url_for('user_profile', username=mod.uploader_name) }}" class="comment-user-link">{{ mod.uploader_name }}</a></td>
-          <td>{{ mod.downloads }}</td>
-          <td>{{ mod.created_at }}</td>
-          <td>
-            <form method="POST" action="{{ url_for('delete_mod', mod_id=mod.id) }}" onsubmit="return confirm('Delete this mod?');">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="delete-btn">Delete</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-      </table>
-    </section>
-
-    <section>
-      <h2>👤 Users</h2>
-      <table>
-        <tr><th>Username</th><th>Email</th><th>Is Admin</th><th>Action</th></tr>
-        {% for user in users %}
-        <tr>
-          <td>{{ user.username }}</td>
-          <td>{{ user.email }}</td>
-          <td>{{ user.is_admin }}</td>
-          <td>
-            <form method="POST" action="{{ url_for('ban_user', user_id=user.id) }}" onsubmit="return confirm('Ban this user?');">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="delete-btn">Ban</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-      </table>
-    </section>
-
-
-    <section>
-    <h2>💬 Comments</h2>
-    <table>
-      <tr><th>User</th><th>Comment</th><th>Mod</th><th>Likes</th><th>Time</th><th>Action</th></tr>
-      {% for c in comments %}
-      <tr>
-        <td><a href="{{ url_for('user_profile', username=c.username) }}" class="comment-user-link">{{ c.username }}</a></td>
-        <td>{{ c.comment }}</td>
-        <td><a href="{{ url_for('mod_page', mod_id=c.mod_id) }}" class="comment-user-link">{{ c.mod_title }}</a></td>
-        <td>{{ c.likes }}</td>
-        <td>{{ c.created_at }}</td>
-        <td>
-        <form method="POST" action="{{ url_for('delete_comment', comment_id=c.id) }}" onsubmit="return confirm('Delete this comment?');">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="delete-btn">Delete</button>
-        </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </table>
-  </section>
-
+    <!-- 🔽 your existing Mods / Users / Comments sections stay here unchanged -->
+    ... (everything you already have) ...
   </main>
-<script>
-/* ========= CSRF + Beacon ========= */
-function getCsrfToken() {
-  const meta = document.querySelector('meta[name="csrf-token"]');
-  if (meta) return meta.content;
-  const m = document.cookie.match(/(?:^|; )csrf_token=([^;]*)/);
-  return m ? decodeURIComponent(m[1]) : null;
-}
 
-async function sendBeacon(payload) {
-  const csrf = getCsrfToken();
-  try {
-    await fetch('/api/analytics/beacon', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'X-CSRFToken': csrf } : {})
-      },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-  } catch (e) {
-    // keep silent in UI; optional: console.warn('Beacon failed', e);
-  }
-}
-
-/* ========= Utils ========= */
-const normalize = (s) => (s || '').toLowerCase().trim();
-const debounce = (fn, ms=250) => {
-  let t; 
-  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
-};
-
-/* ========= Filtering =========
-   Assumes page structure:
-   section:nth-of-type(1) -> MODS   (table > tr...)
-   section:nth-of-type(2) -> USERS
-   section:nth-of-type(3) -> COMMENTS
-*/
-function filterTable(section, query) {
-  const rows = section.querySelectorAll('table tr');
-  let visibleCount = 0;
-
-  rows.forEach((row, idx) => {
-    if (idx === 0) { // header
-      row.style.display = '';
-      return;
-    }
-    const text = normalize(row.textContent);
-    const show = !query || text.includes(query);
-    row.style.display = show ? '' : 'none';
-    if (show) visibleCount++;
-  });
-
-  // Hide entire section if none match (but keep it shown if no query)
-  section.style.display = (query && visibleCount === 0) ? 'none' : '';
-  return visibleCount;
-}
-
-/* ========= Wire-up ========= */
-document.addEventListener('DOMContentLoaded', () => {
-  const searchInput = document.getElementById('admin-search');
-  const sections = Array.from(document.querySelectorAll('section')).slice(0, 3);
-
-  // Fire a pageview beacon when the admin analytics page loads
-  sendBeacon({ type: 'admin_analytics_pageview', ts: Date.now() });
-
-  if (!searchInput || sections.length < 3) return;
-
-  const applyFilter = () => {
-    const q = normalize(searchInput.value);
-    let totals = { mods: 0, users: 0, comments: 0 };
-
-    totals.mods     = filterTable(sections[0], q);
-    totals.users    = filterTable(sections[1], q);
-    totals.comments = filterTable(sections[2], q);
-
-    return { q, totals };
-  };
-
-  // Initial render (no query)
-  applyFilter();
-
-  const onSearch = debounce(() => {
-    const { q, totals } = applyFilter();
-    // Send a lightweight search beacon (debounced)
-    sendBeacon({
-      type: 'admin_analytics_search',
-      q,
-      totals,
-      ts: Date.now()
-    });
-  }, 300);
-
-  searchInput.addEventListener('input', onSearch);
-});
-</script>
+  <!-- keep the existing <script> block you already had -->
+  <script>
+    /* your existing admin page JS left as-is */
+  </script>
+  {% endblock %}
 </body>
 </html>

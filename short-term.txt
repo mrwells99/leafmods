@@ -33,3 +33,5 @@ DB security: Need to verify your MySQL user has minimal permissions (only INSERT
 Community
 
 Analytics CSS
+
+Fix Thumbnail Image
