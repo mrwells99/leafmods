@@ -70,6 +70,8 @@ app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
 RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "")
 RECAPTCHA_SECRET_KEY = os.getenv("RECAPTCHA_SECRET_KEY")
 app.logger.info(f"reCAPTCHA secret present: {bool(RECAPTCHA_SECRET_KEY)}")
+app.logger.info(f"CFG RECAPTCHA_ENABLED={app.config.get('RECAPTCHA_ENABLED')}  "
+                f"SITE_KEY_set={bool(app.config.get('RECAPTCHA_SITE_KEY'))}")
 app.register_blueprint(analytics_bp)
 app.register_blueprint(beacon_bp)
 env = os.getenv("APP_ENV", "production").lower()  # "dev", "staging", "production"
