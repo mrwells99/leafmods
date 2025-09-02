@@ -2324,6 +2324,65 @@ th {
   }
 }
 
-.admin-subnav { display:flex; gap:16px; margin: 0 0 12px; border-bottom:1px solid #3336; padding-bottom:8px; }
-.admin-subnav a { text-decoration:none; padding:6px 10px; border-radius:8px; }
-.admin-subnav a.active { background:#2228; }
+.admin-subnav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+  padding: 0;
+  margin: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-subnav a {
+  display: flex;
+  align-items: center;
+  padding: 16px 32px;
+  color: rgba(255, 255, 255, 0.9);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+  transition: all 0.3s ease;
+  position: relative;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-subnav a:last-child {
+  border-right: none;
+}
+
+.admin-subnav a:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+  transform: translateY(-1px);
+}
+
+.admin-subnav a.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  font-weight: 600;
+}
+
+.admin-subnav a.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: white;
+  border-radius: 2px 2px 0 0;
+}
+
+/* Optional: Add icons before text */
+.admin-subnav a[href*="admin_panel"]::before {
+  content: '🛠️';
+  margin-right: 8px;
+}
+
+.admin-subnav a[href*="analytics"]::before {
+  content: '📊';
+  margin-right: 8px;
+}

@@ -89,6 +89,7 @@
             {% if mod.game_version %}
         <p><strong>Game Version:</strong> {{ mod.game_version }}</p>
       {% endif %}
+      <p><strong>Support Links:</strong>
       <div class="support-links">
         {% if mod.uploader_kofi_link %}
           <a href="{{ mod.uploader_kofi_link }}" target="_blank" rel="noopener">
@@ -102,7 +103,7 @@
         {% endif %}
         {% if mod.uploader_paypal_link %}
           <a href="{{ mod.uploader_paypal_link }}" target="_blank" rel="noopener">
-            <img src="{{ url_for('static', filename='img/paypal.png') }}" alt="PayPal" class="support-icon">
+            <img src="{{ url_for('static', filename='img/paypal.svg') }}" alt="PayPal" class="support-icon">
           </a>
         {% endif %}
       </div>

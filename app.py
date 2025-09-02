@@ -131,6 +131,7 @@ def get_mod(mod_id):
     return mod
 
 @beacon_bp.post("/api/analytics/beacon")
+@csrf.exempt
 def analytics_beacon():
     data = request.get_json(silent=True) or {}
     ev = data.get("event")
@@ -402,7 +403,7 @@ def load_user(user_id):
 # ---------------------------
 # Utilities
 # ---------------------------
-SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com"]
+SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com", "paypal.me", "paypal.com"]
 def is_valid_support_link(url): return any(d in url for d in SUPPORTED_DOMAINS)
 
 @app.errorhandler(413)
@@ -1509,21 +1510,21 @@ def mod_page(mod_id):
     cursor = conn.cursor(dictionary=True)
     cursor.execute("""
         SELECT m.*, g.name AS game_name,
-            u.username AS uploader_username,
-            u.kofi_link AS uploader_kofi_link,
-            u.patreon_link AS uploader_patreon_link,
-            u.paypal_link AS uploader_paypal_link
+               u.username AS uploader_username,
+               u.kofi_link AS uploader_kofi_link,
+               u.patreon_link AS uploader_patreon_link,
+               u.paypal_link AS uploader_paypal_link
         FROM mods m
         JOIN users u ON m.uploader_id = u.id
         JOIN games g ON m.game_id = g.id
         WHERE m.id = %s
     """, (mod_id,))
-
     mod = cursor.fetchone()
+    
     if not mod:
         conn.close()
         abort(404)
-
+    
     # comments
     cursor.execute("""
         SELECT mc.id, mc.comment, mc.created_at, mc.likes, u.username
@@ -1533,39 +1534,38 @@ def mod_page(mod_id):
         ORDER BY mc.likes DESC, mc.created_at DESC
     """, (mod_id,))
     comments = cursor.fetchall()
-
+    
     # user interactions
     if current_user.is_authenticated:
         cursor.execute("SELECT 1 FROM mod_votes WHERE mod_id = %s AND user_id = %s", (mod_id, current_user.id))
         user_liked_mod = cursor.fetchone() is not None
         cursor.execute("SELECT comment_id FROM comment_votes WHERE user_id = %s", (current_user.id,))
         liked_comments = {row["comment_id"] for row in cursor.fetchall()}
-        
         # Check if mod is bookmarked
-        cursor.execute("SELECT 1 FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s", 
-                       (current_user.id, mod_id))
+        cursor.execute("SELECT 1 FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s",
+                      (current_user.id, mod_id))
         mod_bookmarked = cursor.fetchone() is not None
     else:
         user_liked_mod = False
         liked_comments = set()
         mod_bookmarked = False
-
+    
     # gallery
     cursor.execute("SELECT image_url FROM mod_images WHERE mod_id = %s", (mod_id,))
     gallery_rows = cursor.fetchall()
     mod["gallery"] = [row["image_url"] for row in gallery_rows]
+    
     conn.close()
-
     game = {"id": mod["game_id"], "name": mod["game_name"]}
-
+    
     return render_template("mod_page.html",
-                           mod=mod,
-                           game=game,
-                           comments=comments,
-                           liked_comments=liked_comments,
-                           user_liked_mod=user_liked_mod,
-                           mod_bookmarked=mod_bookmarked,
-                           user=session.get("user"))
+                          mod=mod,
+                          game=game,
+                          comments=comments,
+                          liked_comments=liked_comments,
+                          user_liked_mod=user_liked_mod,
+                          mod_bookmarked=mod_bookmarked,
+                          user=session.get("user"))
 
 @app.route("/mods/<int:game_id>/<int:mod_id>/download")
 def download_page(game_id, mod_id):
@@ -1996,18 +1996,29 @@ def add_header(response):
         response.headers["Cache-Control"] = "public, max-age=604800"
     return response
 
-# --- Support links (account page) ---
 @app.route('/set_kofi_link', methods=['POST'])
 @login_required
 def set_kofi_link():
     from db import get_db_connection
     link = (request.form.get('kofi_link') or '').strip()
+    
+    print(f"DEBUG - Received Ko-fi link: '{link}'")  # Debug
+    print(f"DEBUG - User ID: {current_user.id}")     # Debug
+    
     if link and not is_valid_support_link(link):
+        print("DEBUG - Invalid link")  # Debug
         flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
         return redirect(url_for('account'))
-    conn = get_db_connection(); cur = conn.cursor()
+    
+    conn = get_db_connection()
+    cur = conn.cursor()
+    print(f"DEBUG - About to execute UPDATE with link='{link}' and user_id={current_user.id}")  # Debug
     cur.execute("UPDATE users SET kofi_link=%s WHERE id=%s", (link, current_user.id))
-    conn.commit(); conn.close()
+    rows_affected = cur.rowcount
+    print(f"DEBUG - Rows affected: {rows_affected}")  # Debug
+    conn.commit()
+    conn.close()
+    
     flash("Ko-fi link updated!", "success")
     return redirect(url_for('account'))
 

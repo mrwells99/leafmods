@@ -5,6 +5,7 @@ from flask_login import login_required, current_user
 
 analytics_bp = Blueprint("analytics_bp", __name__)
 
+# ---------- helpers ----------
 def _param_int(name: str):
     val = request.args.get(name)
     if val is None or val == "":
@@ -24,7 +25,6 @@ def _admin_only():
 def admin_analytics_page():
     _admin_only()
     from db import get_db_connection
-    # games for the dropdown
     with get_db_connection() as cn:
         cur = cn.cursor(dictionary=True)
         cur.execute("SELECT id, name FROM games ORDER BY name")
@@ -32,7 +32,7 @@ def admin_analytics_page():
         cur.close()
     return render_template("admin_analytics.html", games=games)
 
-# ---------- JSON: RAW EVENTS (moved) ----------
+# ---------- JSON: RAW EVENTS ----------
 @analytics_bp.get("/admin/analytics/events")
 @login_required
 def analytics_events():
@@ -45,25 +45,19 @@ def analytics_events():
     event_type  = request.args.get("event_type") or None
     limit       = _param_int("limit") or 100
 
-    where  = []
-    params = []
-
+    where, params = [], []
     if uploader_id is not None:
-        where.append("user_id = %s")
-        params.append(uploader_id)
+        where.append("user_id = %s"); params.append(uploader_id)
     if mod_id is not None:
-        where.append("mod_id = %s")
-        params.append(mod_id)
+        where.append("mod_id = %s"); params.append(mod_id)
     if game_id is not None:
-        where.append("game_id = %s")
-        params.append(game_id)
+        where.append("game_id = %s"); params.append(game_id)
     if event_type is not None:
-        where.append("`type` = %s")  # real column is `type`
-        params.append(event_type)
+        where.append("event_type = %s"); params.append(event_type)
 
     sql = (
-        "SELECT ts, `type` AS event_type, user_id, mod_id, game_id, "
-        "       ref_host AS referrer "
+        "SELECT ts, event_type, user_id, mod_id, game_id, "
+        "       referrer "
         "FROM analytics_events"
     )
     if where:
@@ -92,14 +86,12 @@ def analytics_summary():
         end = date.today()
         start = end - timedelta(days=29)
     else:
-        start = date.fromisoformat(s)
-        end = date.fromisoformat(e)
+        start = date.fromisoformat(s); end = date.fromisoformat(e)
 
     game_id = _param_int("game_id")
     mod_id  = _param_int("mod_id")
 
-    where = ["DATE(ts) BETWEEN %s AND %s"]
-    params = [start, end]
+    where, params = ["DATE(ts) BETWEEN %s AND %s"], [start, end]
     if game_id: where.append("COALESCE(game_id,0) = %s"); params.append(game_id)
     if mod_id:  where.append("COALESCE(mod_id,0)  = %s"); params.append(mod_id)
     where_sql = " AND ".join(where)
@@ -107,27 +99,28 @@ def analytics_summary():
     sql = f"""
       SELECT
         COUNT(DISTINCT CONCAT(DATE(ts), ':', COALESCE(user_id, CONCAT('ip:', HEX(ip_hash))))) AS dau,
-        SUM(`type`='view')     AS views,
-        SUM(`type`='download') AS downloads,
-        SUM(`type`='signup')   AS signups,
-        SUM(`type`='upload')   AS uploads
+        SUM(event_type='view')     AS views,
+        SUM(event_type='download') AS downloads,
+        SUM(event_type='signup')   AS signups,
+        SUM(event_type='upload')   AS uploads
       FROM analytics_events
       WHERE {where_sql}
     """
+
     with get_db_connection() as cn:
         cur = cn.cursor(dictionary=True)
         cur.execute(sql, params)
         row = cur.fetchone() or {}
         cur.close()
 
-    views = int(row.get("views") or 0)
-    dls   = int(row.get("downloads") or 0)
-    ctr   = (dls / views) if views else 0.0
+    v = int(row.get("views") or 0)
+    dl = int(row.get("downloads") or 0)
+    ctr = (dl / v) if v else 0.0
 
     return jsonify({
         "dau": int(row.get("dau") or 0),
-        "views": views,
-        "downloads": dls,
+        "views": v,
+        "downloads": dl,
         "ctr": ctr,
         "signups": int(row.get("signups") or 0),
         "uploads": int(row.get("uploads") or 0),
@@ -147,14 +140,12 @@ def analytics_timeseries():
         end = date.today()
         start = end - timedelta(days=29)
     else:
-        start = date.fromisoformat(s)
-        end = date.fromisoformat(e)
+        start = date.fromisoformat(s); end = date.fromisoformat(e)
 
     game_id = _param_int("game_id")
     mod_id  = _param_int("mod_id")
 
-    where = ["DATE(ts) BETWEEN %s AND %s"]
-    params = [start, end]
+    where, params = ["DATE(ts) BETWEEN %s AND %s"], [start, end]
     if game_id: where.append("COALESCE(game_id,0) = %s"); params.append(game_id)
     if mod_id:  where.append("COALESCE(mod_id,0)  = %s"); params.append(mod_id)
     where_sql = " AND ".join(where)
@@ -162,13 +153,14 @@ def analytics_timeseries():
     sql = f"""
       SELECT
         DATE(ts) AS day,
-        SUM(`type`='view')     AS views,
-        SUM(`type`='download') AS downloads
+        SUM(event_type='view')     AS views,
+        SUM(event_type='download') AS downloads
       FROM analytics_events
       WHERE {where_sql}
       GROUP BY DATE(ts)
       ORDER BY day
     """
+
     with get_db_connection() as cn:
         cur = cn.cursor(dictionary=True)
         cur.execute(sql, params)
@@ -190,14 +182,12 @@ def analytics_top_mods():
         end = date.today()
         start = end - timedelta(days=29)
     else:
-        start = date.fromisoformat(s)
-        end = date.fromisoformat(e)
+        start = date.fromisoformat(s); end = date.fromisoformat(e)
 
     game_id = _param_int("game_id")
     mod_id  = _param_int("mod_id")
 
-    where = ["DATE(ae.ts) BETWEEN %s AND %s"]
-    params = [start, end]
+    where, params = ["DATE(ae.ts) BETWEEN %s AND %s"], [start, end]
     if game_id: where.append("COALESCE(ae.game_id,0) = %s"); params.append(game_id)
     if mod_id:  where.append("COALESCE(ae.mod_id,0)  = %s"); params.append(mod_id)
     where_sql = " AND ".join(where)
@@ -206,10 +196,10 @@ def analytics_top_mods():
       SELECT
         ae.mod_id,
         m.title,
-        SUM(ae.`type`='view')     AS views,
-        SUM(ae.`type`='download') AS downloads,
-        CASE WHEN SUM(ae.`type`='view')=0 THEN 0
-             ELSE SUM(ae.`type`='download')/SUM(ae.`type`='view')
+        SUM(ae.event_type='view')     AS views,
+        SUM(ae.event_type='download') AS downloads,
+        CASE WHEN SUM(ae.event_type='view')=0 THEN 0
+             ELSE SUM(ae.event_type='download')/SUM(ae.event_type='view')
         END AS ctr
       FROM analytics_events ae
       JOIN mods m ON m.id = ae.mod_id
@@ -218,6 +208,7 @@ def analytics_top_mods():
       ORDER BY downloads DESC
       LIMIT 25
     """
+
     with get_db_connection() as cn:
         cur = cn.cursor(dictionary=True)
         cur.execute(sql, params)
@@ -239,28 +230,27 @@ def analytics_referrers():
         end = date.today()
         start = end - timedelta(days=29)
     else:
-        start = date.fromisoformat(s)
-        end = date.fromisoformat(e)
+        start = date.fromisoformat(s); end = date.fromisoformat(e)
 
     game_id = _param_int("game_id")
     mod_id  = _param_int("mod_id")
 
-    where = ["DATE(ts) BETWEEN %s AND %s", "`type`='download'"]
-    params = [start, end]
+    where, params = ["DATE(ts) BETWEEN %s AND %s", "event_type='download'"], [start, end]
     if game_id: where.append("COALESCE(game_id,0) = %s"); params.append(game_id)
     if mod_id:  where.append("COALESCE(mod_id,0)  = %s"); params.append(mod_id)
     where_sql = " AND ".join(where)
 
     sql = f"""
       SELECT
-        NULLIF(ref_host,'') AS host,
+        NULLIF(referrer,'') AS host,
         COUNT(*) AS downloads
       FROM analytics_events
       WHERE {where_sql}
-      GROUP BY NULLIF(ref_host,'')
+      GROUP BY NULLIF(referrer,'')
       ORDER BY downloads DESC
       LIMIT 25
     """
+
     with get_db_connection() as cn:
         cur = cn.cursor(dictionary=True)
         cur.execute(sql, params)
