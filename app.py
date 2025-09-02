@@ -131,6 +131,7 @@ def get_mod(mod_id):
     return mod
 
 @beacon_bp.post("/api/analytics/beacon")
+@csrf.exempt
 def analytics_beacon():
     data = request.get_json(silent=True) or {}
     ev = data.get("event")
@@ -417,7 +418,7 @@ def slugify(text: str) -> str:
     text = re.sub(r"-{2,}", "-", text)
     return text or "mod"
 
-app.jinja_env.filters["slugify"] = slugify
+app.jinja_env.filters["slugify"] = slugify@
 
 
 def is_strong_password(pw):
