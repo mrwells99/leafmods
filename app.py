@@ -418,7 +418,7 @@ def slugify(text: str) -> str:
     text = re.sub(r"-{2,}", "-", text)
     return text or "mod"
 
-app.jinja_env.filters["slugify"] = slugify@
+app.jinja_env.filters["slugify"] = slugify
 
 
 def is_strong_password(pw):
