@@ -6,6 +6,7 @@
   <title>Your Account - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mods.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <body>
@@ -32,97 +33,145 @@
 </header>
 
 <main class="account-main">
-  <div class="dashboard-box" style="min-height: 600px;">
-    <h2 class="dashboard-title">Account Details</h2>
-    <div class="dashboard-grid">
-      <div class="info-label">Username</div>
-      <div class="info-value">{{ user.username }}</div>
-
-      <div class="info-label">Email</div>
-      <div class="info-value">{{ user.email }}</div>
-
-      <div class="info-label">Uploads</div>
-      <div class="info-value">{{ upload_count }}</div>
-
-      <div class="info-label">Total Downloads</div>
-      <div class="info-value">{{ download_total }}</div>
-    </div>
-
-    <div class="btn-area" style="margin-bottom: 30px;">
-      <a href="{{ url_for('change_password') }}" class="btn-password">Change Password</a>
-    </div>
-
-    {% if user_has_mods %}
-      <h2 class="dashboard-title support-heading">Modder Support Links</h2>
-      <div class="support-section">
-        <details class="support-dropdown">
-          <summary>Ko-fi<span class="caret">▼</span></summary>
-          <form method="POST" action="{{ url_for('set_kofi_link') }}" class="support-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="url" name="kofi_link"
-                  placeholder="https://ko-fi.com/yourname"
-                  value="{{ current_user.kofi_link or '' }}" required>
-            <button type="submit">Save</button>
-          </form>
-        </details>
-
-        <details class="support-dropdown">
-          <summary>Patreon<span class="caret">▼</span></summary>
-          <form method="POST" action="{{ url_for('set_patreon_link') }}" class="support-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="url" name="patreon_link"
-                  placeholder="https://patreon.com/yourname"
-                  value="{{ current_user.patreon_link or '' }}" required>
-            <button type="submit">Save</button>
-          </form>
-        </details>
-
-        <details class="support-dropdown">
-          <summary>PayPal<span class="caret">▼</span></summary>
-          <form method="POST" action="{{ url_for('set_paypal_link') }}" class="support-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="url" name="paypal_link"
-                  placeholder="https://paypal.me/yourname"
-                  value="{{ current_user.paypal_link or '' }}" required>
-            <button type="submit">Save</button>
-          </form>
-        </details>
-      </div>
-    {% else %}
-      <p class="note">Upload at least one mod to enable support links.</p>
-    {% endif %}
-  </div>
-
-  {% if user_mods %}
-  <h2 class="dashboard-title support-heading" style="margin-top: 30px;">Your Uploads</h2>
-  <div class="mod-container">
-    {% for mod in user_mods %}
-    <div class="mod-card-wrapper">
-      <div class="mod-card">
-        <a href="{{ url_for('mod_page', mod_id=mod.id) }}">
-          {% if mod.thumbnail_url %}
-          <img loading="lazy" src="{{ mod.thumbnail_url }}" alt="Thumbnail"
-                class="mod-thumbnail">
-          {% else %}
-          <div class="mod-thumbnail mod-thumb-placeholder">No image</div>
-          {% endif %}
-        </a>
-        <div class="mod-footer">
-          <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-title">{{ mod.title }}</a>
-          <div class="mod-bottom-row">
-            <div class="mod-description {% if mod.description|length > 60 %}fade-out{% endif %}">
-              {{ mod.description or "No description provided." }}
+  <div class="account-dashboard">
+    <div class="account-dashboard-menu">
+      <div class="account-menu-choices">
+        <div class="account-menu-display-name">
+          <div class="account-menu-display-name-left">
+            <div class="account-avatar">
+              <img src="/static/img/default-avatar2.png" alt="" height="70rem">
             </div>
-            <div class="mod-card-right">
-              <div class="download-badge inline">{{ mod.downloads or 0 }}⬇</div>
-              <div class="mod-edit-btn-wrapper">
-                <a href="{{ url_for('edit_mod', mod_id=mod.id) }}" class="mod-edit-btn">Edit</a>
-              </div>
-            </div>
+          </div>
+          <div class="account-menu-display-name-right">
+            <div class="account-menu-name">Name</div>
+            <div class="account-menu-name-server-status">Member</div>
+          </div>
+        </div>
+        <div class="account-menu-header">Settings</div>
+        <hr>
+        <div class="account-menu-pages">
+          <div class="account-profile">
+            <img src="/static/img/default-avatar2.png" alt="" height="25rem">
+            <div class="account-menu-choice-font">Profile</div>
+          </div>
+          <div class="account-donations">
+            <img src="/static/img/donation-icon-filled.png" alt="" height="25rem">
+            <div class="account-menu-choice-font">Donations</div>
+          </div>
+          <div class="account-API-keys">
+            <img src="/static/img/key-filled.png" alt="" height="25rem">
+            <div class="account-menu-choice-font">API Keys</div>
+          </div>
+          <div class="account-security">
+            <img src="/static/img/security-filled.png" alt="" height="25rem">
+            <div class="account-menu-choice-font">Security</div>
           </div>
         </div>
       </div>
     </div>
+    <div class="account-dashboard-box">
+      <h2 class="dashboard-title">Account Details</h2>
+      <div class="dashboard-grid">
+        <div class="info-label">Username</div>
+        <div class="info-value">{{ user.username }}</div>
+
+        <div class="info-label">Email</div>
+        <div class="info-value">{{ user.email }}</div>
+
+        <div class="info-label">Uploads</div>
+        <div class="info-value">{{ upload_count }}</div>
+
+        <div class="info-label">Total Downloads</div>
+        <div class="info-value">{{ download_total }}</div>
+      </div>
+
+      <div class="btn-area" style="margin-bottom: 30px;">
+        <a href="{{ url_for('change_password') }}" class="btn-password">Change Password</a>
+      </div>
+
+      {% if user_has_mods %}
+        <h2 class="dashboard-title support-heading">Modder Support Links</h2>
+        <div class="support-section">
+          <details class="support-dropdown">
+            <summary>Ko-fi<span class="caret">▼</span></summary>
+            <form method="POST" action="{{ url_for('set_kofi_link') }}" class="support-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="url" name="kofi_link"
+                    placeholder="https://ko-fi.com/yourname"
+                    value="{{ current_user.kofi_link or '' }}" required>
+              <button type="submit">Save</button>
+            </form>
+          </details>
+
+          <details class="support-dropdown">
+            <summary>Patreon<span class="caret">▼</span></summary>
+            <form method="POST" action="{{ url_for('set_patreon_link') }}" class="support-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="url" name="patreon_link"
+                    placeholder="https://patreon.com/yourname"
+                    value="{{ current_user.patreon_link or '' }}" required>
+              <button type="submit">Save</button>
+            </form>
+          </details>
+
+          <details class="support-dropdown">
+            <summary>PayPal<span class="caret">▼</span></summary>
+            <form method="POST" action="{{ url_for('set_paypal_link') }}" class="support-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="url" name="paypal_link"
+                    placeholder="https://paypal.me/yourname"
+                    value="{{ current_user.paypal_link or '' }}" required>
+              <button type="submit">Save</button>
+            </form>
+          </details>
+        </div>
+      {% else %}
+        <p class="note">Upload at least one mod to enable support links.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  
+  {% if user_mods %}
+  <div class="mod-container" id="mod-results">
+    {% for mod in user_mods %}
+      <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
+        {% if mod.thumbnail_url %}
+          <img loading="lazy"
+            src="{{ mod.thumbnail_url }}"
+            alt="Thumbnail"
+            class="mod-thumbnail">
+          {% else %}
+            <div class="mod-thumbnail mod-thumb-placeholder">No image</div>
+          {% endif %}
+
+          {% set desc = mod.description.strip() if mod.description else "" %}
+          <div class="mod-card-middle">
+            <div class="mod-card-title">{{ mod.title }}</div>
+            <div class="mod-card-creator">
+              <img class="mod-card-creator-avatar">
+              <div class="mod-card-creator-name">{{ mod.creator }} Modder</div>
+            </div>
+            <hr class="mod-card-line-break">
+            <div class="mod-card-description {% if desc|length > 60 %}fade-out{% endif %}">{{ desc or "No description provided." }}</div>
+          </div> 
+          <div class="mod-card-footer">
+              <div class="mod-card-download-container">
+                <div class="download-badge inline">{{ mod.downloads or 0 }}</div>
+                <img src="/static/img/download-arrow-scaled.png" alt="" height="13rem">
+              </div>
+              <div class="mod-card-likes-container">
+                <div class="likes-badge inline">{{ mod.likes or 0 }}</div>
+                <img src="/static/img/thumbs-up-transparent.png" alt="" height="15rem" class="mod-card-thumbs-up">
+              </div>
+              <div class="mod-card-size-container">
+                <div class="size-badge inline">{{ mod.size or 0 }}</div>
+                <img src="/static/img/hardrive-white.jpg" alt="" height="20rem">
+              </div>
+              </div>
+            </a>
+       
+  
     {% endfor %}
   </div>
   {% else %}

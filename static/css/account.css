@@ -1,0 +1,106 @@
+.account-dashboard {
+  display: flex;
+  justify-content: flex-start;
+  flex-direction: row;
+  gap: 10rem;
+  width: 70rem;
+  margin: auto;
+  margin-bottom: 10rem;
+}
+
+.account-dashboard-menu {
+ display: flex;
+ justify-content: flex-start;
+ align-items: flex-start;
+ max-width: 8rem;
+}
+
+.account-menu-choices{
+ display: flex;
+ flex-direction: column;
+ justify-content: flex-start;
+ align-items: flex-start;
+ gap: 1rem;
+ list-style-type: none;
+}
+
+.account-dashboard-box {
+  height: 40rem;
+  width: 39rem;
+  background: #111;
+  border-radius: 12px;
+  box-shadow: 0 0 20px rgba(0, 255, 0, 0.15);
+  border: 1px solid #00ff00;
+}
+
+.account-menu-display-name {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: .5rem;
+}
+
+.account-menu-display-name-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 7rem;
+}
+
+.account-menu-name {
+  font-size: 1.2rem;
+}
+
+.account-menu-name-server-status {
+  background-color: #333;
+  padding: .2rem;
+  font-size: .8rem;
+  max-width: 4rem;
+  min-width: 4rem;
+  border-radius: 3rem;
+}
+
+.account-menu-header {
+  font-size: 1.5rem;
+}
+
+.account-profile, .account-donations,
+.account-API-keys, .account-security {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .5rem;
+  padding-left: .5rem;
+  width: 15rem;
+  padding-top: .7rem;
+  padding-bottom: .7rem;
+}
+
+.account-profile:hover, .account-donations:hover,
+.account-API-keys:hover, .account-security:hover {
+  background-color: #333;
+  cursor: pointer;
+}
+
+.account-menu-choice-font {
+  font-size: 1.1rem;
+}
+
+.account-menu-header + hr {
+  height: 2px; 
+  width: 100%;
+  opacity: .5;
+  margin-bottom: .5rem;
+}
+
+.account-menu-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  
+}

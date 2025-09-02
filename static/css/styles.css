@@ -196,7 +196,16 @@ nav ul li a:hover {
     margin-bottom: 3rem;
 }
 
-
+.index-mod-container {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 2rem;
+    padding: 0px;
+    margin-bottom: 3rem;
+    margin-top: 3rem;
+    margin-left: 1vw;
+}
 
 .mod-thumb {
     width: 100%;
@@ -1094,6 +1103,7 @@ color: white;
   box-shadow: 0 0 20px rgba(0, 255, 0, 0.15);
   border: 1px solid #00ff00;
 }
+
 
 .dashboard-title {
   color: #00ff00;
