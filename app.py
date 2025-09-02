@@ -182,8 +182,9 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
         with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
             cur.execute("""
                 INSERT INTO analytics_events
-                  (ts, event_type, user_id, sid_hash, mod_id, game_id, referrer, ua_hash, ip_hash, extra)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    (ts, `type`, user_id, sid_hash, mod_id, game_id, ref_host, ua_hash, ip_hash, extra)
+                VALUES
+                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """, payload)
             cn.commit()
     except MySQLError:
@@ -2322,6 +2323,195 @@ def toggle_mod_bookmark(mod_id):
         return jsonify({"bookmarked": bookmarked})
     
     return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
+
+# in app.py (or your admin blueprint)
+from flask import request, jsonify, render_template
+from flask_login import login_required, current_user
+
+def admin_required():
+    from functools import wraps
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(*a, **k):
+            if not current_user.is_authenticated or not getattr(current_user, "is_admin", False):
+                abort(403)
+            return fn(*a, **k)
+        return wrapper
+    return deco
+
+def _parse_date_params():
+    # defaults: last 30 days
+    from datetime import date, timedelta
+    s = request.args.get("start")
+    e = request.args.get("end")
+    if not s or not e:
+        end = date.today()
+        start = end - timedelta(days=29)
+    else:
+        start = date.fromisoformat(s)
+        end = date.fromisoformat(e)
+    # inclusive range on day
+    return start, end
+
+def _parse_filters():
+    game_id = request.args.get("game_id", type=int)
+    mod_id  = request.args.get("mod_id", type=int)
+    return game_id, mod_id
+
+@app.route("/admin/analytics")
+@login_required
+@admin_required()
+def admin_analytics_page():
+    # fetch games for dropdown
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT id, name FROM games ORDER BY name")
+    games = cur.fetchall()
+    cur.close(); conn.close()
+    return render_template("admin_analytics.html", games=games)
+
+@app.get("/admin/analytics/summary")
+@login_required
+@admin_required()
+def admin_analytics_summary():
+    start, end = _parse_date_params()
+    game_id, mod_id = _parse_filters()
+
+    where = ["DATE(ts) BETWEEN %s AND %s"]
+    params = [start, end]
+    if game_id: where.append("COALESCE(game_id, 0) = %s"); params.append(game_id)
+    if mod_id:  where.append("COALESCE(mod_id, 0) = %s");   params.append(mod_id)
+    where_sql = " AND ".join(where)
+
+    sql = f"""
+      SELECT
+        COUNT(DISTINCT DATE(ts), COALESCE(user_id, CONCAT('ip:', ip_hash))) AS dau,
+        SUM(type='view')       AS views,
+        SUM(type='download')   AS downloads,
+        SUM(type='signup')     AS signups,
+        SUM(type='upload')     AS uploads
+      FROM analytics_events
+      WHERE {where_sql}
+    """
+
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute(sql, params)
+    row = cur.fetchone() or {}
+    cur.close(); conn.close()
+
+    views = int(row.get("views") or 0)
+    dls   = int(row.get("downloads") or 0)
+    ctr   = (dls / views) if views else 0.0
+
+    return jsonify({
+        "dau": int(row.get("dau") or 0),
+        "views": views,
+        "downloads": dls,
+        "ctr": ctr,
+        "signups": int(row.get("signups") or 0),
+        "uploads": int(row.get("uploads") or 0),
+    })
+
+@app.get("/admin/analytics/timeseries")
+@login_required
+@admin_required()
+def admin_analytics_timeseries():
+    start, end = _parse_date_params()
+    game_id, mod_id = _parse_filters()
+
+    where = ["DATE(ts) BETWEEN %s AND %s"]
+    params = [start, end]
+    if game_id: where.append("COALESCE(game_id, 0) = %s"); params.append(game_id)
+    if mod_id:  where.append("COALESCE(mod_id, 0) = %s");   params.append(mod_id)
+    where_sql = " AND ".join(where)
+
+    sql = f"""
+      SELECT
+        DATE(ts) AS day,
+        SUM(type='view')     AS views,
+        SUM(type='download') AS downloads
+      FROM analytics_events
+      WHERE {where_sql}
+      GROUP BY DATE(ts)
+      ORDER BY day
+    """
+
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    cur.close(); conn.close()
+    return jsonify(rows)
+
+@app.get("/admin/analytics/top-mods")
+@login_required
+@admin_required()
+def admin_analytics_top_mods():
+    start, end = _parse_date_params()
+    game_id, mod_id = _parse_filters()
+
+    where = ["DATE(ae.ts) BETWEEN %s AND %s"]
+    params = [start, end]
+    if game_id: where.append("COALESCE(ae.game_id, 0) = %s"); params.append(game_id)
+    # If mod_id is set, this query will just return that mod’s row; that’s fine.
+    if mod_id:  where.append("COALESCE(ae.mod_id, 0) = %s");   params.append(mod_id)
+    where_sql = " AND ".join(where)
+
+    sql = f"""
+      SELECT
+        ae.mod_id,
+        m.title,
+        SUM(ae.type='view')     AS views,
+        SUM(ae.type='download') AS downloads,
+        CASE WHEN SUM(ae.type='view')=0 THEN 0
+             ELSE SUM(ae.type='download')/SUM(ae.type='view')
+        END AS ctr
+      FROM analytics_events ae
+      JOIN mods m ON m.id = ae.mod_id
+      WHERE {where_sql} AND ae.mod_id IS NOT NULL
+      GROUP BY ae.mod_id
+      ORDER BY downloads DESC
+      LIMIT 25
+    """
+
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    cur.close(); conn.close()
+    return jsonify(rows)
+
+@app.get("/admin/analytics/referrers")
+@login_required
+@admin_required()
+def admin_analytics_referrers():
+    start, end = _parse_date_params()
+    game_id, mod_id = _parse_filters()
+
+    where = ["DATE(ts) BETWEEN %s AND %s", "type='download'"]
+    params = [start, end]
+    if game_id: where.append("COALESCE(game_id, 0) = %s"); params.append(game_id)
+    if mod_id:  where.append("COALESCE(mod_id, 0) = %s");   params.append(mod_id)
+    where_sql = " AND ".join(where)
+
+    sql = f"""
+      SELECT
+        NULLIF(ref_host,'') AS host,
+        COUNT(*) AS downloads
+      FROM analytics_events
+      WHERE {where_sql}
+      GROUP BY NULLIF(ref_host,'')
+      ORDER BY downloads DESC
+      LIMIT 25
+    """
+
+    conn = get_db_connection()
+    cur = conn.cursor(dictionary=True)
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    cur.close(); conn.close()
+    return jsonify(rows)
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")
