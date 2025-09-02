@@ -196,35 +196,7 @@ nav ul li a:hover {
     margin-bottom: 3rem;
 }
 
-.mod-card {
-    width: 250px;
-    height: auto;
-    max-width: 250px;
-    max-height: none;
 
-    background-color: #111;
-    color: white;
-    border-radius: 10px;
-    box-shadow: 0 0 10px #000;
-    text-decoration: none;
-
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-    cursor: pointer;
-
-    position: relative;
-    transition: transform 0.2s;
-    align-items: stretch;
-}
-
-.mod-card:hover {
-    background: #1a1a1a;
-    box-shadow: 0 0 20px #00ff00;
-    transform: scale(1.03);
-    z-index: 1;
-}
 
 .mod-thumb {
     width: 100%;
@@ -863,6 +835,7 @@ footer {
 }
 
 main {
+  min-height: 100%;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -996,13 +969,7 @@ object-fit: cover;
 background-color: #222;
 }
 
-.mod-title {
-font-size: 1.1em;
-margin-bottom: 5px;
-font-weight: bold;
-color: white;
-text-decoration: none;
-}
+
 
 h1 {
 text-align: center;
@@ -1214,57 +1181,6 @@ color: white;
   position: static;
   display: inline-block;
   margin-top: 4px;
-}
-
-.mod-middle {
-  padding: 10px;
-  background: #111;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  
-  gap: 4px;
-
-  flex-grow: 1;      
-  box-sizing: border-box;
-
-  height: auto;      
-  max-height: 100%;   
-  overflow: hidden;   
-
-  min-height: 180px;
-  max-height: 180px;
-
-}
-
-.mod-footer {
-  padding-bottom: .3rem;
-  background: #1f1f1f;
-  display: flex;
-  flex-direction: column;
-  padding-left: 1.3rem;
-  gap: 1.5rem;
-}
-
-.mod-bottom-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  gap: 8px;
-  height: 20px;
-}
-
-.mod-description {
-  color: #aaa;
-  font-size: 0.75em;
-  flex: 1;
-  min-width: 0;
-  position: relative;     
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .fade-out {
@@ -2120,11 +2036,12 @@ th {
 }
 
 .tile-bookmark-btn {
+  display: flex;
   background: rgba(0, 0, 0, 0.9);
   border: 1px solid #333;
   font-size: 1.4em;
   cursor: pointer;
-  padding: 8px 10px;
+  padding: 0px 6px;
   border-radius: 50%;
   transition: all 0.2s ease;
   color: #fff;

@@ -36,16 +36,6 @@
     </nav>
 </div>
 </header>
-{% if current_user.is_authenticated %}
-  <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="floating-bookmark-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% if game_bookmarked %}
-      <button type="submit" class="floating-bookmark-btn bookmarked" title="Remove from bookmarks">🔖</button>
-    {% else %}
-      <button type="submit" class="floating-bookmark-btn" title="Bookmark this game">📖</button>
-    {% endif %}
-  </form>
-{% endif %}
   <div class="mods-main">
   {% set slug = (game.name or 'unknown') | slugify %}
     <div class="mods-overview">
@@ -64,14 +54,30 @@
           <span class="sep">&#65372;</span>
           <span class="stat">{{ game.bookmark_count }} Bookmarks</span>
         </div>
+        <div class="mods-search-bar-container">
+          <input type="text" id="mods-search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+        </div>
       </div>
     </div>
-    <div class="search-bar-container">
-      <input type="text" id="mods-search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
-    </div>
+    {% if current_user.is_authenticated %}
+    <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="mods-bookmark-button">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if game_bookmarked %}
+      <button type="submit" class="mods-bookmark-button bookmarked" title="Remove from bookmarks">
+        <img src="/static/img/bookmark-leafmods.jpg" alt="" class="bkmrk-img">
+      </button>
+      {% else %}
+      <button type="submit" class="mods-bookmark-button" title="Bookmark this game">
+        <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
+      </button>
+      {% endif %}
+    </form>
+    {% endif %}
+    <!--
     <button class="mods-bookmark-button">
       <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
     </button>
+    -->
   </div>
     
   {% if mods %}
@@ -88,24 +94,41 @@
         {% endif %}
 
         {% set desc = mod.description.strip() if mod.description else "" %}
-
-        <div class="mod-footer">
-          <div class="mod-title">{{ mod.title }}</div>
-          <div class="mod-bottom-row">
-            <div class="mod-description {% if desc|length > 60 %}fade-out{% endif %}">
-              {{ desc or "No description provided." }}
-            </div>
-            <div class="download-badge inline">{{ mod.downloads or 0 }}⬇</div>
+        <div class="mod-card-middle">
+          <div class="mod-card-title">{{ mod.title }}</div>
+          <div class="mod-card-creator">
+            <img class="mod-card-creator-avatar">
+            <div class="mod-card-creator-name">{{ mod.creator }} Modder</div>
           </div>
-        </div>
+          <hr class="mod-card-line-break">
+          <div class="mod-card-description {% if desc|length > 60 %}fade-out{% endif %}">{{ desc or "No description provided." }}</div>
+        </div> 
+        <div class="mod-card-footer">
+            <div class="mod-card-download-container">
+              <div class="download-badge inline">{{ mod.downloads or 0 }}</div>
+              <img src="/static/img/download-arrow-scaled.png" alt="" height="13rem">
+            </div>
+            <div class="mod-card-size-container">
+              <div class="size-badge inline">{{ mod.size or 0 }}</div>
+              <img src="/static/img/hardrive-white.jpg" alt="" height="20rem">
+            </div>
+            <div class="mod-card-likes-container">
+              <div class="likes-badge inline">{{ mod.likes or 0 }}</div>
+              <img src="/static/img/thumbs-up-transparent.png" alt="" height="15rem" class="mod-card-thumbs-up">
+            </div>
+          </div>
         
         {% if current_user.is_authenticated %}
           <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="tile-bookmark-form" onclick="event.stopPropagation();">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if mod.id in bookmarked_mods %}
-              <button type="submit" class="tile-bookmark-btn bookmarked" title="Remove bookmark">🗑️</button>
+              <button type="submit" class="tile-bookmark-btn bookmarked" title="Remove bookmark">
+                <img src="/static/img/bookmark-leafmods.jpg" alt="" class="bkmrk-img">
+              </button>
             {% else %}
-              <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">📖</button>
+              <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">
+                <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
+              </button>
             {% endif %}
           </form>
         {% endif %}
