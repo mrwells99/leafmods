@@ -65,6 +65,13 @@
     </div>
     <div class="mod-info">
       <h1>{{ mod.title }}</h1>
+      <!-- DEBUG: Remove this after testing -->
+      <div style="background: red; color: white; padding: 10px;">
+        DEBUG INFO:<br>
+        Ko-fi: "{{ mod.uploader_kofi_link }}"<br>
+        Patreon: "{{ mod.uploader_patreon_link }}"<br>
+        PayPal: "{{ mod.uploader_paypal_link }}"<br>
+      </div>
       <p><strong>Author:</strong>
         <a href="{{ url_for('user_profile', username=mod.uploader_username) }}" class="comment-user-link">
           {{ mod.uploader_username }}

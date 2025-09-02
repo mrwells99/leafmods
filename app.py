@@ -402,7 +402,7 @@ def load_user(user_id):
 # ---------------------------
 # Utilities
 # ---------------------------
-SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com"]
+SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com", "paypal.me", "paypal.com"]
 def is_valid_support_link(url): return any(d in url for d in SUPPORTED_DOMAINS)
 
 @app.errorhandler(413)
@@ -1565,7 +1565,7 @@ def mod_page(mod_id):
                           user_liked_mod=user_liked_mod,
                           mod_bookmarked=mod_bookmarked,
                           user=session.get("user"))
-                          
+
 @app.route("/mods/<int:game_id>/<int:mod_id>/download")
 def download_page(game_id, mod_id):
     from db import get_db_connection
@@ -1995,18 +1995,29 @@ def add_header(response):
         response.headers["Cache-Control"] = "public, max-age=604800"
     return response
 
-# --- Support links (account page) ---
 @app.route('/set_kofi_link', methods=['POST'])
 @login_required
 def set_kofi_link():
     from db import get_db_connection
     link = (request.form.get('kofi_link') or '').strip()
+    
+    print(f"DEBUG - Received Ko-fi link: '{link}'")  # Debug
+    print(f"DEBUG - User ID: {current_user.id}")     # Debug
+    
     if link and not is_valid_support_link(link):
+        print("DEBUG - Invalid link")  # Debug
         flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
         return redirect(url_for('account'))
-    conn = get_db_connection(); cur = conn.cursor()
+    
+    conn = get_db_connection()
+    cur = conn.cursor()
+    print(f"DEBUG - About to execute UPDATE with link='{link}' and user_id={current_user.id}")  # Debug
     cur.execute("UPDATE users SET kofi_link=%s WHERE id=%s", (link, current_user.id))
-    conn.commit(); conn.close()
+    rows_affected = cur.rowcount
+    print(f"DEBUG - Rows affected: {rows_affected}")  # Debug
+    conn.commit()
+    conn.close()
+    
     flash("Ko-fi link updated!", "success")
     return redirect(url_for('account'))
 
