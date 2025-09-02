@@ -32,12 +32,12 @@
       </nav>
     </div>
   </header>
-
   <nav class="admin-subnav">
-    <a href="{{ url_for('admin_panel') }}" class="{% if request.path == '/admin' %}active{% endif %}">Admin</a>
-    <a href="{{ url_for('admin_analytics_page') }}" class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
+    <a href="{{ url_for('admin_panel') }}"
+      class="{% if request.path == url_for('admin_panel') %}active{% endif %}">Admin</a>
+    <a href="{{ url_for('analytics_bp.admin_analytics_page') }}"
+      class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
   </nav>
-
   {% block content %}
   <!-- Default Admin content (your original sections) -->
   <h1>🛠️ Admin Panel</h1>
