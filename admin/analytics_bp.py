@@ -50,7 +50,7 @@ def analytics_query():
     # If your column is ref_host, select it and alias as referrer for the API response.
     sql = (
         "SELECT ts, `type` AS event_type, user_id, mod_id, game_id, "
-        "       COALESCE(ref_host, referrer) AS referrer "
+        "       ref_host AS referrer "
         "FROM analytics_events"
     )
     if where:
