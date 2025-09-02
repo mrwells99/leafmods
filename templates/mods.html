@@ -55,7 +55,7 @@
           <span class="stat">{{ game.bookmark_count }} Bookmarks</span>
         </div>
         <div class="mods-search-bar-container">
-          <input type="text" id="mods-search-input" placeholder="Search {{ game.name }} mods..." data-game-id="{{ game.id }}">
+          <input type="text" id="mods-search-input" placeholder="Search" data-game-id="{{ game.id }}">
         </div>
       </div>
     </div>
@@ -108,13 +108,13 @@
               <div class="download-badge inline">{{ mod.downloads or 0 }}</div>
               <img src="/static/img/download-arrow-scaled.png" alt="" height="13rem">
             </div>
-            <div class="mod-card-size-container">
-              <div class="size-badge inline">{{ mod.size or 0 }}</div>
-              <img src="/static/img/hardrive-white.jpg" alt="" height="20rem">
-            </div>
             <div class="mod-card-likes-container">
               <div class="likes-badge inline">{{ mod.likes or 0 }}</div>
               <img src="/static/img/thumbs-up-transparent.png" alt="" height="15rem" class="mod-card-thumbs-up">
+            </div>
+            <div class="mod-card-size-container">
+              <div class="size-badge inline">{{ mod.size or 0 }}</div>
+              <img src="/static/img/hardrive-white.jpg" alt="" height="20rem">
             </div>
           </div>
         

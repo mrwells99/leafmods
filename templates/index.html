@@ -64,13 +64,14 @@
               </div>
             {% endfor %}
         </div>
-        <div class="mod-container" id="mod-results"></div>
+        <div class="index-mod-container" id="mod-results"></div>
     </section>
 </main>
 
 <footer>
     <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
+<!--
 <template id="mod-template">
   <a href="/mod/__ID__" class="mod-card">
     __THUMBNAIL__
@@ -84,6 +85,7 @@
     </div>
   </a>
 </template>
+-->
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('search-input');
@@ -166,18 +168,32 @@ document.addEventListener('DOMContentLoaded', () => {
         modCard.className = 'mod-card';
         modCard.innerHTML = `
           ${thumbnailHTML}
-          <div class="mod-footer">
-            <div class="mod-title">${mod.title}</div>
-            <div class="mod-bottom-row">
-              <div class="mod-description ${descClass}">
-                ${desc || "No description provided."}
-              </div>
-              <div class="download-badge inline">${mod.downloads || 0}⬇</div>
+          <div class="mod-card-middle">
+            <div class="mod-card-title">${mod.title}</div>
+            <div class="mod-card-creator">
+              <img class="mod-card-creator-avatar">
+              <div class="mod-card-creator-name">${mod.uploader_username}</div>
+            </div>
+              <hr class="mod-card-line-break">
+              <div class="mod-card-description">${descClass}lorem ipsolum</div>
+            </div>
+        
+          <div class="mod-card-footer">
+            <div class="mod-card-download-container">
+              <div class="download-badge inline">${mod.downloads}</div>
+              <img src="/static/img/download-arrow-scaled.png" alt="" height="13rem">
+            </div>
+            <div class="mod-card-likes-container">
+              <div class="likes-badge inline">8</div>
+              <img src="/static/img/thumbs-up-transparent.png" alt="" height="15rem" class="mod-card-thumbs-up">
+            </div>
+            <div class="mod-card-size-container">
+              <div class="size-badge inline">8kb</div>
+              <img src="/static/img/hardrive-white.jpg" alt="" height="20rem">
             </div>
           </div>
-          ${bookmarkBtn}
         `;
-        
+      
         modResults.appendChild(modCard);
       });
     } catch (err) {
