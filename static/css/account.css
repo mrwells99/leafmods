@@ -375,7 +375,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1.5rem;
+  gap: 1.3rem;
 } 
 
 .donations-header-portion {
@@ -413,10 +413,15 @@
   gap: .5rem;
 }
 
-.donations-paypal-portion {
+.donations-form-portion {
   display: flex;
   flex-direction: column;
   gap: .5rem;
+  width: 100%;
+}
+
+.donations-form-top {
+  text-align: start;
 }
 
 .account-support-form {
@@ -424,6 +429,129 @@
   flex-direction: column;
   gap: 2rem;
 }
+
+.donation-form-input-left {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.donations-input-field {
+  width: 100%;
+  border: 2px rgba(255, 255, 255, 0.521) solid;
+  border-radius: 5px;
+  background-color: #222;
+  color: rgba(255, 255, 255, 0.521);
+  padding: .7rem;
+}
+
+.donation-form-submit-right {
+  display: flex;
+  justify-content: row;
+  justify-content: flex-end;
+}
+
+.donation-link-submit {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background-color: #00ff00;
+  padding: .5rem;
+  padding-left: 2rem;
+  padding-right: 2rem;
+  gap: .5rem;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background-color 0.3s ease-in-out
+}
+
+.donation-link-submit:hover {
+  transition: .3s;
+  background-color:#c0ffc0;
+}
+
+/* Account Security Dashboard Container */
+
+.security-h1-font {
+  font-size: 1.5rem;
+}
+
+.security-h2-font {
+  font-size: 1.2rem;
+}
+
+.security-h3-font {
+  font-size: .9rem;
+  color: rgba(218, 218, 218, 0.486);
+}
+
+.security-h3-alt-font {
+  font-size: .9rem;
+  color: rgba(218, 218, 218, 0.486);
+}
+
+.account-security-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0rem;
+} 
+
+.security-header-portion {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 3rem;
+}
+
+.security-header-top {
+  display: flex;
+  flex-direction: row;
+  gap: .5rem;
+  align-items: flex-start;
+}
+
+.security-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  text-decoration: none;
+  color: rgb(255, 255, 255);
+  width: 100%;
+  height: 7.5rem;
+  justify-content: center;
+  padding-right: 1rem;
+  border-top: 1px solid #666;
+  transition: background-color 0.5s ease-in-out;
+  transition: padding-left 0.5s ease-in-out;
+}
+
+.security-links:hover {
+  transition: .5s;
+  background-color: #444;
+  padding-left: 3rem;
+}
+
+.security-top {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.security-bottom {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  text-align: start;
+  max-width: 80%;
+}
+
 
 /* Account Dashboard Container Display Settings (This is what deactivates the various dashboard settings display to none) */
 
@@ -434,3 +562,8 @@
 .account-donations-box-display {
   display: none;
 }
+
+.account-security-box-display {
+  display: none;
+}
+
