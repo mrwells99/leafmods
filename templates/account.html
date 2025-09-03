@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/mods.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}?v={{ config['BUILD_VERSION'] }}">
   <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  <script defer src="{{ url_for('static', filename='js/account.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body>
 <header>
@@ -32,6 +33,8 @@
   </div>
 </header>
 
+<!-- Side menu -->
+
 <main class="account-main">
   <div class="account-dashboard">
     <div class="account-dashboard-menu">
@@ -39,11 +42,11 @@
         <div class="account-menu-display-name">
           <div class="account-menu-display-name-left">
             <div class="account-avatar">
-              <img src="/static/img/default-avatar2.png" alt="" height="70rem">
+              <img src="/static/img/default-avatar2.png" alt="" height="70rem" class="">
             </div>
           </div>
           <div class="account-menu-display-name-right">
-            <div class="account-menu-name">Name</div>
+            <div class="account-menu-name">{{ user.username }}</div>
             <div class="account-menu-name-server-status">Member</div>
           </div>
         </div>
@@ -69,67 +72,269 @@
         </div>
       </div>
     </div>
+
+    <!-- Master dashboard container -->
+
     <div class="account-dashboard-box">
-      <h2 class="dashboard-title">Account Details</h2>
-      <div class="dashboard-grid">
-        <div class="info-label">Username</div>
-        <div class="info-value">{{ user.username }}</div>
 
-        <div class="info-label">Email</div>
-        <div class="info-value">{{ user.email }}</div>
+      <!-- Profile dashboard container (On load is display: flex;) -->
 
-        <div class="info-label">Uploads</div>
-        <div class="info-value">{{ upload_count }}</div>
-
-        <div class="info-label">Total Downloads</div>
-        <div class="info-value">{{ download_total }}</div>
-      </div>
-
-      <div class="btn-area" style="margin-bottom: 30px;">
-        <a href="{{ url_for('change_password') }}" class="btn-password">Change Password</a>
-      </div>
-
-      {% if user_has_mods %}
-        <h2 class="dashboard-title support-heading">Modder Support Links</h2>
-        <div class="support-section">
-          <details class="support-dropdown">
-            <summary>Ko-fi<span class="caret">▼</span></summary>
-            <form method="POST" action="{{ url_for('set_kofi_link') }}" class="support-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="url" name="kofi_link"
-                    placeholder="https://ko-fi.com/yourname"
-                    value="{{ current_user.kofi_link or '' }}" required>
-              <button type="submit">Save</button>
-            </form>
-          </details>
-
-          <details class="support-dropdown">
-            <summary>Patreon<span class="caret">▼</span></summary>
-            <form method="POST" action="{{ url_for('set_patreon_link') }}" class="support-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="url" name="patreon_link"
-                    placeholder="https://patreon.com/yourname"
-                    value="{{ current_user.patreon_link or '' }}" required>
-              <button type="submit">Save</button>
-            </form>
-          </details>
-
-          <details class="support-dropdown">
-            <summary>PayPal<span class="caret">▼</span></summary>
-            <form method="POST" action="{{ url_for('set_paypal_link') }}" class="support-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="url" name="paypal_link"
-                    placeholder="https://paypal.me/yourname"
-                    value="{{ current_user.paypal_link or '' }}" required>
-              <button type="submit">Save</button>
-            </form>
-          </details>
+      <div class="account-profile-box">
+        <div class="account-profile-picture-portion">
+          <div class="account-profile-picture-portion-header">
+            <div class="account-profile-header-top">
+              <img src="/static/img/default-avatar2.png" alt="" height="25rem">
+              <p class="profile-h1-font">Profile</p>
+            </div>
+            <div class="account-profile-header-bottom">
+              <p class="profile-h2-font">Profile picture</p>
+            </div>
+          </div>
+          <p class="profile-h3-font">Add, remove and change your profile picture</p>
+          <div class="account-profile-picture-portion-interactive">
+            <div class="account-profile-picture-portion-interactive-left">
+              <img src="/static/img/leafmods-logo-transparent.png" alt="" height="100rem">
+            </div>
+            <div class="account-profile-picture-portion-interactive-right">
+              <div class="account-profile-picture-portion-interactive-right-top">
+                <p class="profile-h3-font">Adding a profile picture to your account helps people recognize you in the community!</p>
+              </div>
+              <div class="account-profile-picture-portion-interactive-right-bottom">
+                <button class="profile-pic-change-button">
+                  <img src="/static/img/camera-filled.png" alt="" height="20rem">
+                  <p class="button-inverted-color-font">Change</p>
+                </button>
+                <button class="profile-pic-remove-button">Remove</button>
+              </div>
+            </div>
+          </div>
         </div>
-      {% else %}
+
+        <hr class="account-hr">
+
+        <div class="account-profile-username-portion">
+          <p class="profile-h2-font">Change username</p>
+          <p class="account-username-font">{{ user.username }}</p>
+          <button class="account-change-username-button">Change Username</button>
+        </div>
+
+        <hr class="account-hr">
+
+        <div class="account-profile-aboutme-portion">
+          <p class="profile-h2-font">About me</p>
+          <p class="profile-h3-font">Let the modding community know things about you!</p>
+          <button class="account-edit-bio-button">Edit</button>
+        </div>
+
+        <hr class="account-hr">
+
+        <div class="account-profile-settings-portion">
+          <div class="account-profile-settings-portion-left">
+            <p class="profile-h2-font">Settings</p>
+            <p class="profile-h2-alt-font">Display when you were last active</p>
+          </div>
+          <div class="account-profile-settings-portion-right">
+            <label class="account-online-status-switch">
+              <input type="checkbox" class="checkbox">
+              <div class="slider"></div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Donations dashboard container (On load is display: none;) -->
+
+      <div class="account-donations-box-display">
+        <div class="donations-header-portion">
+          <div class="donations-header-top">
+            <img src="/static/img/donation-icon-filled.png" alt="" height="25rem">
+            <p class="donations-h1-font">Donations</p>
+          </div>
+          <div class="donations-header-bottom">
+            <p class="donations-h3-font">Being a helpful or productive user on Leafmods comes with it's perks.  Users might wish to show their appreciation by donating to you. Donations are completely optional.</p>
+          </div>
+        </div>
+          <hr class="account-hr">
+
+          <!-- I have to transform these slider button formats into forms later -->
+
+          <!--
+          <form id="donationForm" action="/your-server-endpoint" method="POST">
+            <div class="donations-direct-donation-portion">
+              <div class="donations-direct-donation-left">
+                <p class="donations-h2-font">Accept Direct Donations on my mods</p>
+                <p class="donations-h3-font">Enable this option to receive donations directly from your mod page</p>
+              </div>
+              <div class="donations-direct-donation-right">
+                <label class="account-online-status-switch">
+                  <input type="checkbox" id="donationCheckbox" name="acceptDonations" value="true">
+                  <div class="slider"></div>
+                </label>
+              </div>
+            </div>
+          </form>
+          -->
+
+          <!-- Direct donation option -->
+          {% if user_has_mods %}
+          <div class="donations-direct-donation-portion">
+            <div class="donations-direct-donation-left">
+              <p class="donations-h2-font">Accept Direct Donations on my mods</p>
+              <p class="donations-h3-font">Enable this option to recieve donations directly from your mod page</p>
+            </div>
+            <div class="donations-direct-donation-right">
+              <label class="account-online-status-switch">
+                <input type="checkbox" class="checkbox">
+                <div class="slider"></div>
+              </label>
+            </div>
+          </div>
+
+          <hr class="account-hr">
+
+          <!-- Paypal Donation portion -->
+
+          <div class="donations-form-portion">
+            <div class="donations-form-top">
+              <p class="donations-h2-font">Your PayPal e-mail address</p>
+            </div>
+            <div class="donations-paypal-bottom">
+              <form method="POST" action="{{ url_for('set_paypal_link') }}" class="account-support-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="donation-form-input-left">
+                  <input type="url" name="paypal_link"
+                        placeholder="https://paypal.me/yourname"
+                        value="{{ current_user.paypal_link or '' }}" required class="donations-input-field">
+                </div>
+                <div class="donation-form-submit-right">
+                  <button type="submit" class="donation-link-submit">Save</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <hr class="account-hr">
+
+          <!-- Patreon Donation portion -->
+
+          <div class="donations-form-portion">
+            <div class="donations-form-top">
+              <p class="donations-h2-font">Your Patreon page</p>
+            </div>
+            <div class="donations-patreon-bottom">
+              <form method="POST" action="{{ url_for('set_patreon_link') }}" class="account-support-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="donation-form-input-left">
+                  <input type="url" name="patreon_link"
+                        placeholder="https://patreon.com/yourname"
+                        value="{{ current_user.patreon_link or '' }}" required class="donations-input-field">
+                  </div>
+                  <div class="donation-form-submit-right">
+                  <button type="submit" class="donation-link-submit">Save</button>
+                  </div>
+              </form>
+            </div>
+          </div>
+
+          <hr class="account-hr">
+
+          <!-- Kofi Donation portion -->
+
+          <div class="donations-form-portion">
+            <div class="donations-form-top">
+              <p class="donations-h2-font">Your Kofi page</p>
+            </div>
+            <div class="donations-kofi-bottom">
+              <form method="POST" action="{{ url_for('set_kofi_link') }}" class="account-support-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="donation-form-input-left">
+                  <input type="url" name="kofi_link"
+                        placeholder="https://ko-fi.com/yourname"
+                        value="{{ current_user.kofi_link or '' }}" required class="donations-input-field">
+                </div>
+                <div class="donation-form-submit-right">
+                  <button type="submit" class="donation-link-submit">Save</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          {% else %}
         <p class="note">Upload at least one mod to enable support links.</p>
-      {% endif %}
+        {% endif %}
+        </div>
+
+        <!-- Security dashboard container (On load is display: none;) -->
+
+        <div class="account-security-box-display">
+          <div class="security-header-portion">
+            <div class="security-header-top">
+              <img src="/static/img/security-filled.png" alt="" height="25rem">
+              <p class="security-h1-font">Security</p>
+            </div>
+            <div class="security-header-bottom">
+              <p class="security-h3-font">Protect your account and mod assets with various security settings.</p>
+            </div>
+          </div>
+
+          <!-- Security 2FA portion -->
+
+          <a href="" class="security-2FA-portion security-links">
+            <div class="security-2FA-top security-top">
+              <p class="security-h2-font">Two-Factor authentication</p>
+              <p class="security-h2-font">&#10919</p>
+            </div>
+            <div class="security-2FA-bottom security-bottom">
+              <p class="security-h3-alt-font">Two-factor authentication is an extra layer of security for your Leafmods account.</p>
+            </div>
+          </a>
+
+          <!-- Security change email portion -->
+
+          <a href="" class="security-change-email-portion security-links">
+            <div class="security-change-email-top security-top">
+              <p class="security-h2-font">Change email</p>
+              <p class="security-h2-font">&#10919</p>
+            </div>
+            <div class="security-change-email-bottom security-bottom">
+              <p class="security-h3-alt-font">{{ user_email }} (user_email)</p>
+            </div>
+          </a>
+
+          <!-- Security change password portion -->
+
+          <a href="" class="security-change-password-portion security-links">
+            <div class="security-change-password-top security-top">
+              <p class="security-h2-font">Change password</p>
+              <p class="security-h2-font">&#10919</p>
+            </div>
+           
+          </a>
+
+          <!-- Security account recovery portion -->
+
+          <a href="" class="security-account-recovery-portion security-links">
+            <div class="security-change-account-recovery-top security-top">
+              <p class="security-h2-font">Account recovery</p>
+              <p class="security-h2-font">&#10919</p>
+            </div>
+            <div class="security-account-recovery-bottom security-bottom">
+              <p class="security-h3-alt-font">Recover your lost or forgotten account.</p>
+            </div>
+          </a>
+
+          <!-- Security delete account portion -->
+
+          <a href="" class="security-delete-account-portion security-links">
+            <div class="security-delete-account-recovery-top security-top">
+              <p class="security-h2-font">Delete account</p>
+              <p class="security-h2-font">&#10919</p>
+            </div>
+          </a>
+        </div>
+
+      </div>
     </div>
-  </div>
+
 
   
   {% if user_mods %}
@@ -185,3 +390,23 @@
 </footer>
 </body>
 </html>
+
+        <!--
+        <div class="account-dashboard-grid">
+          <div class="account-info-label">Username</div>
+          <div class="account-info-value">{{ user.username }}</div>
+
+          <div class="account-info-label">Email</div>
+          <div class="account-info-value">{{ user.email }}</div>
+
+          <div class="account-info-label">Uploads</div>
+          <div class="account-info-value">{{ upload_count }}</div>
+
+          <div class="account-info-label">Total Downloads</div>
+          <div class="account-info-value">{{ download_total }}</div>
+        </div>
+
+        <div class="btn-area" style="margin-bottom: 30px;">
+          <a href="{{ url_for('change_password') }}" class="btn-password">Change Password</a>
+        </div>
+        -->
