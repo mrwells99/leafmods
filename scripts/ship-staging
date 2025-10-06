@@ -1,0 +1,36 @@
+# scripts/ship-staging
+#!/usr/bin/env bash
+set -euo pipefail
+
+HOST="deploy@192.168.1.194"
+APP_DIR="/var/www/leafmods/current"   # <- confirmed from systemd
+VENV="/opt/leafmods-venv"             # <- matches your ExecStart venv
+SERVICE="leafmods"                    # not used unless you re-add restart
+
+echo "APP_DIR=$APP_DIR  VENV=$VENV  HOST=$HOST"
+
+echo "🚚 rsync (dry run) to preview changes..."
+rsync -azvn --delete --info=NAME,STATS,PROGRESS2 \
+  --exclude ".git/" \
+  --exclude ".venv/" \
+  --exclude "__pycache__/" \
+  --exclude "*.pyc" \
+  --exclude "node_modules/" \
+  --exclude ".DS_Store" \
+  --exclude ".env*" \
+  --exclude "static/mods/" \
+  ./ "$HOST:$APP_DIR/"
+
+echo "✅ If the file list above looks right, pushing for real..."
+rsync -azv --delete --info=NAME,STATS,PROGRESS2 \
+  --exclude ".git/" \
+  --exclude ".venv/" \
+  --exclude "__pycache__/" \
+  --exclude "*.pyc" \
+  --exclude "node_modules/" \
+  --exclude ".DS_Store" \
+  --exclude ".env*" \
+  --exclude "static/mods/" \
+  ./ "$HOST:$APP_DIR/"
+
+echo "✅ Shipped to $HOST:$APP_DIR (no restart step)"

@@ -1,0 +1,8 @@
+OAuth and local users
+Store locally
+
+
+
+
+
+UPDATE users SET password_hash = '$2b$12$IwdO21xWSskFuNS9O1fgOeRsvTc2qjXhhieCSMQzruPSFPSg0Cray' WHERE email = 'mrwells65@gmail.com';
