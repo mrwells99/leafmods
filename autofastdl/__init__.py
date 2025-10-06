@@ -119,40 +119,66 @@ def build_project(project_id: int):
     
     update_log("init", "success", f"Created build directory: {build_dir}")
     
-    # Download with SteamCMD
+    # Download with SteamCMD (with retries)
     appid = proj["appid"]
     item_id = proj["workshop_item_id"]
-    
+
     update_log("steamcmd_download", "started", f"Downloading workshop item {item_id}")
-    
-    try:
-        # Run SteamCMD
-        cmd = [
-            "/usr/games/steamcmd",
-            "+login", "anonymous",
-            "+workshop_download_item", str(appid), str(item_id),
-            "+quit"
-        ]
 
-        # Set proper environment with full PATH
-        env = os.environ.copy()
-        env['PATH'] = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games'
+    max_retries = 3
+    retry_delay = 5  # seconds
 
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=300,  # 5 minute timeout
-            env=env  # Add this line
-        )
-        # Log the output
-        update_log("steamcmd_download", "completed", 
-                   f"Return code: {result.returncode}\nStdout: {result.stdout[:500]}\nStderr: {result.stderr[:500]}")
+    for attempt in range(1, max_retries + 1):
+        try:
+            update_log("steamcmd_download", "running", f"Attempt {attempt}/{max_retries}")
+            
+            # Run SteamCMD
+            cmd = [
+                "/usr/games/steamcmd",
+                "+login", "anonymous",
+                "+workshop_download_item", str(appid), str(item_id),
+                "+quit"
+            ]
+            
+            # Set proper environment with full PATH
+            env = os.environ.copy()
+            env['PATH'] = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games'
+            
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=900,  # 15 minute timeout for large items
+                env=env
+            )
+            
+            # Log the output
+            update_log("steamcmd_download", "completed", 
+                    f"Attempt {attempt} - Return code: {result.returncode}\nStdout: {result.stdout[:500]}\nStderr: {result.stderr[:500]}")
+            
+            if result.returncode == 0:
+            # Success! Break out of retry loop
+                break
+            else:
+                if attempt < max_retries:
+                    update_log("steamcmd_download", "retry", f"Attempt {attempt} failed, retrying in {retry_delay}s...")
+                    import time
+                    time.sleep(retry_delay)
+                else:
+                    log_data["status"] = "failed"
+                    update_log("steamcmd_download", "failed", f"All {max_retries} attempts failed")
+                    flash(f"Build failed after {max_retries} attempts! Check log at {log_path}", "danger")
+                    return redirect(url_for("autofastdl.view_project", project_id=project_id))
         
-        if result.returncode != 0:
+    except subprocess.TimeoutExpired:
+        if attempt < max_retries:
+            update_log("steamcmd_download", "timeout", f"Attempt {attempt} timed out after 15 minutes, retrying...")
+            import time
+            time.sleep(retry_delay)
+        else:
             log_data["status"] = "failed"
-            update_log("steamcmd_download", "failed", f"SteamCMD failed with code {result.returncode}")
-            flash(f"Build failed! Check log at {log_path}", "danger")
+            update_log("steamcmd_download", "failed", f"Timed out after {max_retries} attempts")
+            flash(f"Build timed out after {max_retries} attempts! Check log at {log_path}", "danger")
             return redirect(url_for("autofastdl.view_project", project_id=project_id))
         
         # Find and copy the downloaded file
