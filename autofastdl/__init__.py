@@ -128,7 +128,7 @@ def build_project(project_id: int):
     try:
         # Run SteamCMD
         cmd = [
-            "steamcmd",
+            "/usr/games/steamcmd",
             "+login", "anonymous",
             "+workshop_download_item", str(appid), str(item_id),
             "+quit"
