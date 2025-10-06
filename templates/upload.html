@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Upload Mod - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <body class="upload-body">
 <header>
@@ -16,17 +17,20 @@
             </a>
         </div>
         <nav>
-            <ul>
-                <li><a href="{{ url_for('upload') }}">Upload</a></li>
-                {% if current_user.is_authenticated %}
-                <li><a href="{{ url_for('account') }}">Account</a></li>
-                {% else %}
-                <li><a href="{{ url_for('login') }}">Login</a></li>
-                {% endif %}
-                {% if current_user.is_admin %}
-                    <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
-                {% endif %}
-            </ul>
+          <ul>
+            {% if current_user.is_authenticated %}
+            <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('upload') }}">Upload</a></li>
+            {% if current_user.is_authenticated %}
+            <li><a href="{{ url_for('account') }}">Account</a></li>
+            {% else %}
+            <li><a href="{{ url_for('login') }}">Login</a></li>
+            {% endif %}
+            {% if current_user.is_admin %}
+                <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+            {% endif %}
+          </ul>
         </nav>
     </div>
 </header>
@@ -54,6 +58,9 @@
 
       <label for="version">Version:</label>
       <input type="text" id="version" name="version">
+      
+      <label for="game_version">Game Version:</label>
+      <input type="text" id="game_version" name="game_version" placeholder="e.g. 1.12.5, Latest, Any">
 
       <label for="description">Description:</label>
       <textarea id="description" name="description" rows="4" required></textarea>

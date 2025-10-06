@@ -6,6 +6,9 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{{ game.name }} Mods - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mods.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  <script defer src="{{ url_for('static', filename='js/mods.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body>
 <header>
@@ -16,57 +19,213 @@
       </a>
     </div>
     <nav>
-        <ul>
-            <li><a href="{{ url_for('upload') }}">Upload</a></li>
-            {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('account') }}">Account</a></li>
-            {% else %}
-            <li><a href="{{ url_for('login') }}">Login</a></li>
-            {% endif %}
-            {% if current_user.is_admin %}
-                <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
-            {% endif %}
-        </ul>
+      <ul>
+        {% if current_user.is_authenticated %}
+        <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+        {% endif %}
+        <li><a href="{{ url_for('upload') }}">Upload</a></li>
+        {% if current_user.is_authenticated %}
+        <li><a href="{{ url_for('account') }}">Account</a></li>
+        {% else %}
+        <li><a href="{{ url_for('login') }}">Login</a></li>
+        {% endif %}
+        {% if current_user.is_admin %}
+            <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+        {% endif %}
+      </ul>
     </nav>
 </div>
 </header>
-
-<main>
-  <h1>{{ game.name }} Mods</h1>
-  {% if mods %}
-  <div class="mod-container">
-    {% for mod in mods %}
-    <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
-      {% if mod.thumbnail_url %}
-      <img loading="lazy"
-          src="{{ mod.thumbnail_url if mod.thumbnail_url else url_for('static', filename='img/placeholder-thumb.webp') }}"
-          alt="Thumbnail"
-          class="mod-thumbnail">
-      {% else %}
-        <div class="mod-thumbnail mod-thumb-placeholder">No image</div>
-      {% endif %}
-
-      {% set desc = mod.description.strip() if mod.description else "" %}
-
-      <div class="mod-footer">
-        <div class="mod-title">{{ mod.title }}</div>
-        <div class="mod-bottom-row">
-          <div class="mod-description {% if desc|length > 60 %}fade-out{% endif %}">
-            {{ desc or "No description provided." }}
-          </div>
-          <div class="download-badge inline">{{ mod.downloads or 0 }}⬇</div>
+  <div class="mods-main">
+  {% set slug = (game.name or 'unknown') | slugify %}
+    <div class="mods-overview">
+      <div class="mods-overview-info">
+        <div class="mods-overview-left">
+        <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}" class="mods-game-img">
+      </div>
+      <div class="mods-overview-right">
+        <div class="mods-overview-right-top">
+          <h1 class="mods-h1">{{ game.name }} Mods</h1>
+        </div>
+        <div class="mods-overview-right-bottom">
+          <span class="stat">{{ game.mod_count }} Mods</span>
+          <span class="sep">&#65372;</span>
+          <span class="stat">{{ game.total_downloads or 0 }} ⬇</span>
+          <span class="sep">&#65372;</span>
+          <span class="stat">{{ game.bookmark_count }} Bookmarks</span>
+        </div>
+        <div class="mods-search-bar-container">
+          <input type="text" id="mods-search-input" placeholder="Search" data-game-id="{{ game.id }}">
         </div>
       </div>
-    </a>
+    </div>
+    {% if current_user.is_authenticated %}
+    <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="mods-bookmark-button">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if game_bookmarked %}
+      <button type="submit" class="mods-bookmark-button bookmarked" title="Remove from bookmarks">
+        <img src="/static/img/bookmark-leafmods.jpg" alt="" class="bkmrk-img">
+      </button>
+      {% else %}
+      <button type="submit" class="mods-bookmark-button" title="Bookmark this game">
+        <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
+      </button>
+      {% endif %}
+    </form>
+    {% endif %}
+    <!--
+    <button class="mods-bookmark-button">
+      <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
+    </button>
+    -->
+  </div>
+    
+  {% if mods %}
+  <div class="mod-container" id="mod-results">
+    {% for mod in mods %}
+      <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
+        {% if mod.thumbnail_url %}
+        <img loading="lazy"
+            src="{{ mod.thumbnail_url }}"
+            alt="Thumbnail"
+            class="mod-thumbnail">
+        {% else %}
+          <div class="mod-thumbnail mod-thumb-placeholder">No image</div>
+        {% endif %}
+
+        {% set desc = mod.description.strip() if mod.description else "" %}
+        <div class="mod-card-middle">
+          <div class="mod-card-title">{{ mod.title }}</div>
+          <div class="mod-card-creator">
+            <img class="mod-card-creator-avatar">
+            <div class="mod-card-creator-name">{{ mod.creator }} Modder</div>
+          </div>
+          <hr class="mod-card-line-break">
+          <div class="mod-card-description {% if desc|length > 60 %}fade-out{% endif %}">{{ desc or "No description provided." }}</div>
+        </div> 
+        <div class="mod-card-footer">
+            <div class="mod-card-download-container">
+              <div class="download-badge inline">{{ mod.downloads or 0 }}</div>
+              <img src="/static/img/download-arrow-scaled.png" alt="" height="13rem">
+            </div>
+            <div class="mod-card-likes-container">
+              <div class="likes-badge inline">{{ mod.likes or 0 }}</div>
+              <img src="/static/img/thumbs-up-transparent.png" alt="" height="15rem" class="mod-card-thumbs-up">
+            </div>
+            <div class="mod-card-size-container">
+              <div class="size-badge inline">{{ mod.size or 0 }}</div>
+              <img src="/static/img/hardrive-white.jpg" alt="" height="20rem">
+            </div>
+          </div>
+        
+        {% if current_user.is_authenticated %}
+          <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if mod.id in bookmarked_mods %}
+              <button type="submit" class="tile-bookmark-btn bookmarked" title="Remove bookmark">
+                <img src="/static/img/bookmark-leafmods.jpg" alt="" class="bkmrk-img">
+              </button>
+            {% else %}
+              <button type="submit" class="tile-bookmark-btn" title="Bookmark this mod">
+                <img src="/static/img/bookmark-outline-leafmods.jpeg" alt="" class="bkmrk-img">
+              </button>
+            {% endif %}
+          </form>
+        {% endif %}
+      </a>
     {% endfor %}
   </div>
   {% else %}
     <p style="text-align:center; color:white;">No mods available for {{ game.name }} yet.</p>
   {% endif %}
+  </div>
 </main>
 
 <footer>
   <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
+<script>
+function normalizeThumbURL(u) {
+  if (!u) return null;
+  return u;
+}
+
+function debounce(fn, delay) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), delay);
+  };
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const searchInput = document.getElementById('search-input');
+  const modResults = document.getElementById('mod-results');
+  
+  if (!searchInput || !modResults) return; // Guard clause
+  
+  const originalModsHTML = modResults.innerHTML;
+  const gameId = searchInput.dataset.gameId;
+
+  searchInput.addEventListener('input', debounce(async () => {
+    const query = searchInput.value.trim();
+
+    if (!query) {
+      modResults.innerHTML = originalModsHTML;
+      return;
+    }
+
+    try {
+      const res = await fetch(`/search_mods?game_id=${gameId}&q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+
+      modResults.innerHTML = '';
+      
+      if (data.mods && data.mods.length > 0) {
+        data.mods.forEach(mod => {
+          const desc = (mod.description || "").trim();
+          const descClass = desc.length > 60 ? 'fade-out' : '';
+          const thumbURL = normalizeThumbURL(mod.thumbnail_url);
+
+          const thumbnailHTML = thumbURL
+            ? `<img loading="lazy" src="${thumbURL}" alt="Thumbnail" class="mod-thumbnail">`
+            : `<div class="mod-thumbnail mod-thumb-placeholder">No image</div>`;
+
+          const isAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+          const isBookmarked = mod.is_bookmarked || false;
+          const bookmarkBtn = isAuthenticated ? 
+            `<form method="POST" action="/bookmark_mod/${mod.id}" class="tile-bookmark-form" onclick="event.stopPropagation();">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="tile-bookmark-btn ${isBookmarked ? 'bookmarked' : ''}" title="${isBookmarked ? 'Remove bookmark' : 'Bookmark this mod'}">${isBookmarked ? '🗑️' : '📖'}</button>
+            </form>` : '';
+
+          const modCard = document.createElement('a');
+          modCard.href = `/mod/${mod.id}`;
+          modCard.className = 'mod-card';
+          modCard.innerHTML = `
+            ${thumbnailHTML}
+            <div class="mod-footer">
+              <div class="mod-title">${mod.title}</div>
+              <div class="mod-bottom-row">
+                <div class="mod-description ${descClass}">
+                  ${desc || "No description provided."}
+                </div>
+                <div class="download-badge inline">${mod.downloads || 0}⬇</div>
+              </div>
+            </div>
+            ${bookmarkBtn}
+          `;
+          
+          modResults.appendChild(modCard);
+        });
+      } else {
+        modResults.innerHTML = '<p style="text-align:center; color:white;">No mods found.</p>';
+      }
+    } catch (err) {
+      console.error("Search error:", err);
+    }
+  }, 150));
+});
+</script>
 </body>
 </html>

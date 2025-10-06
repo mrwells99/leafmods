@@ -32,6 +32,15 @@ DB security: Need to verify your MySQL user has minimal permissions (only INSERT
 
 Community
 
+Analytics CSS
+
 Fix Thumbnail Image
 
 Incentivize with founding perks
+
+Fix Kofi Links
+=======
+Fix Thumbnail Image
+
+Incentivize with founding perks
+

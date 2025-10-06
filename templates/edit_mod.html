@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Edit Mod - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <body class="upload-body">
   <div class="upload-container">
@@ -19,6 +20,9 @@
 
       <label for="version">Version:</label>
       <input type="text" id="version" name="version" value="{{ mod.version }}">
+
+      <label for="game_version">Game Version:</label>
+      <input type="text" id="game_version" name="game_version" value="{{ mod.game_version or '' }}" placeholder="e.g. 1.12.5, Latest, Any">
 
       <label for="description">Description:</label>
       <textarea id="description" name="description" rows="4" required>{{ mod.description or '' }}</textarea>

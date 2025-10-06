@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Privacy Policy - LeafMods</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <body>
     <h1>Privacy Policy</h1>
     <p>Effective Date: March 17, 2025</p>
     
     <h2>1. Information We Collect</h2>
-    <p>When you sign in using Google, we collect your email and username to authenticate your account. We do not collect passwords.</p>
+    <p>When you sign in using Google, we collect your email and username to authenticate your account. We do not collect passwords. We record basic, privacy-respecting analytics to understand aggregate usage and improve LeafMods. We log event types (e.g., page views, downloads, searches, sign-ups, uploads), timestamps, and related item IDs (e.g., game or mod). We do not store IP addresses or user agent strings in raw form; instead, we store salted cryptographic hashes which cannot be reversed without our private salt. Referrers are stored without query parameters. Raw event data is kept for 90 days; daily aggregates may be retained longer. If your browser sends a “Do Not Track” signal and you are not logged in, we skip non-essential analytics.</p>
 
     <h2>2. How We Use Your Information</h2>
     <p>We use your email for authentication purposes only. We do not sell, rent, or share your data with third parties.</p>

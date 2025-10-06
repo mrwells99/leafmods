@@ -1,3 +1,4 @@
+<!-- templates/admin.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,33 +6,47 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Admin Panel - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  {% block head_extra %}{% endblock %}
 </head>
 <body>
   <header>
     <div class="container header-container">
-        <div class="logo">
-            <a href="{{ url_for('home') }}">
-                <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
-            </a>
-        </div>
-        <nav>
-            <ul>
-                <li><a href="{{ url_for('upload') }}">Upload</a></li>
-                {% if current_user.is_authenticated %}
-                <li><a href="{{ url_for('account') }}">Account</a></li>
-                {% else %}
-                <li><a href="{{ url_for('login') }}">Login</a></li>
-                {% endif %}
-            </ul>
-        </nav>
+      <div class="logo">
+        <a href="{{ url_for('home') }}">
+          <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
+        </a>
+      </div>
+      <nav>
+        <ul>
+          {% if current_user.is_authenticated %}
+          <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+          {% endif %}
+          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          {% if current_user.is_authenticated %}
+          <li><a href="{{ url_for('account') }}">Account</a></li>
+          {% else %}
+          <li><a href="{{ url_for('login') }}">Login</a></li>
+          {% endif %}
+        </ul>
+      </nav>
     </div>
   </header>
+  <nav class="admin-subnav">
+    <a href="{{ url_for('admin_panel') }}"
+      class="{% if request.path == url_for('admin_panel') %}active{% endif %}">Admin</a>
+    <a href="{{ url_for('analytics_bp.admin_analytics_page') }}"
+      class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
+  </nav>
+  {% block content %}
+  <!-- Default Admin content (your original sections) -->
   <h1>🛠️ Admin Panel</h1>
   <p>Welcome, {{ current_user.username }}</p>
   <div class="search-bar-container">
-      <input type="text" id="admin-search" class="admin-search" placeholder="Search users, mods, or comments..." value="{{ query }}">
+    <input type="text" id="admin-search" class="admin-search" placeholder="Search users, mods, or comments..." value="{{ query }}">
   </div>
-  <main class="admin-container">
+
+<main class="admin-container">
     <section>
       <h2>🧾 All Mods</h2>
       <table>
@@ -98,42 +113,102 @@
 
   </main>
 <script>
-function normalize(str) {
-  return str.toLowerCase().trim();
+/* ========= CSRF + Beacon ========= */
+function getCsrfToken() {
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta) return meta.content;
+  const m = document.cookie.match(/(?:^|; )csrf_token=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : null;
 }
 
+async function sendBeacon(payload) {
+  const csrf = getCsrfToken();
+  try {
+    await fetch('/api/analytics/beacon', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRFToken': csrf } : {})
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    // keep silent in UI; optional: console.warn('Beacon failed', e);
+  }
+}
+
+/* ========= Utils ========= */
+const normalize = (s) => (s || '').toLowerCase().trim();
+const debounce = (fn, ms=250) => {
+  let t; 
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+};
+
+/* ========= Filtering =========
+   Assumes page structure:
+   section:nth-of-type(1) -> MODS   (table > tr...)
+   section:nth-of-type(2) -> USERS
+   section:nth-of-type(3) -> COMMENTS
+*/
+function filterTable(section, query) {
+  const rows = section.querySelectorAll('table tr');
+  let visibleCount = 0;
+
+  rows.forEach((row, idx) => {
+    if (idx === 0) { // header
+      row.style.display = '';
+      return;
+    }
+    const text = normalize(row.textContent);
+    const show = !query || text.includes(query);
+    row.style.display = show ? '' : 'none';
+    if (show) visibleCount++;
+  });
+
+  // Hide entire section if none match (but keep it shown if no query)
+  section.style.display = (query && visibleCount === 0) ? 'none' : '';
+  return visibleCount;
+}
+
+/* ========= Wire-up ========= */
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('admin-search');
+  const sections = Array.from(document.querySelectorAll('section')).slice(0, 3);
 
-  searchInput.addEventListener('input', () => {
-    const query = normalize(searchInput.value);
+  // Fire a pageview beacon when the admin analytics page loads
+  sendBeacon({ type: 'admin_analytics_pageview', ts: Date.now() });
 
-    document.querySelectorAll('section').forEach(section => {
-      section.style.display = ''; // reset visibility
+  if (!searchInput || sections.length < 3) return;
+
+  const applyFilter = () => {
+    const q = normalize(searchInput.value);
+    let totals = { mods: 0, users: 0, comments: 0 };
+
+    totals.mods     = filterTable(sections[0], q);
+    totals.users    = filterTable(sections[1], q);
+    totals.comments = filterTable(sections[2], q);
+
+    return { q, totals };
+  };
+
+  // Initial render (no query)
+  applyFilter();
+
+  const onSearch = debounce(() => {
+    const { q, totals } = applyFilter();
+    // Send a lightweight search beacon (debounced)
+    sendBeacon({
+      type: 'admin_analytics_search',
+      q,
+      totals,
+      ts: Date.now()
     });
+  }, 300);
 
-    // Filter MOD rows
-    document.querySelectorAll('section:nth-of-type(1) table tr').forEach((row, idx) => {
-      if (idx === 0) return; // skip header row
-      const text = normalize(row.textContent);
-      row.style.display = text.includes(query) ? '' : 'none';
-    });
-
-    // Filter USER rows
-    document.querySelectorAll('section:nth-of-type(2) table tr').forEach((row, idx) => {
-      if (idx === 0) return;
-      const text = normalize(row.textContent);
-      row.style.display = text.includes(query) ? '' : 'none';
-    });
-
-    // Filter COMMENT rows
-    document.querySelectorAll('section:nth-of-type(3) table tr').forEach((row, idx) => {
-      if (idx === 0) return;
-      const text = normalize(row.textContent);
-      row.style.display = text.includes(query) ? '' : 'none';
-    });
-  });
+  searchInput.addEventListener('input', onSearch);
 });
 </script>
+{% endblock %}
 </body>
 </html>

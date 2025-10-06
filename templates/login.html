@@ -1,104 +1,152 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>Login - LeafMods</title>
-    <link rel="stylesheet" href="/static/css/styles.css">
-    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Login - LeafMods</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
+  <script defer src="{{ url_for('static', filename='js/login.js', v=config['BUILD_VERSION']) }}"></script>
 </head>
 <body class="auth-body">
-
-<div class="auth-wrapper">
+  <div class="auth-wrapper">
     <div class="auth-container">
-
-        <!-- 🔐 Login Form -->
-        <div class="auth-box">
-            <h2>Log in to KushMods</h2>
-            {% if error %}
-                <p class="error-msg">{{ error }}</p>
-            {% endif %}
-            <form action="{{ url_for('login') }}" method="POST">
-            <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
-
-            <label>Email or Username</label>
-            <input type="text" name="email" required>
-
-            <label>Password</label>
-            <input type="password" name="password" required>
-
-            <button type="submit" class="auth-btn">Log In</button>
-
-            <div class="oauth-buttons">
-                <a href="/login/google" class="auth-btn google-btn">Login with Google</a>
-                <a href="/login/github" class="auth-btn github-btn">Login with GitHub</a>
+      <div class="auth-box">
+        <img src="/static/img/leafmods-logo-transparent.png" alt="" class="logo">
+        <!-- DEBUG: RECAPTCHA_ENABLED={{ RECAPTCHA_ENABLED }} -->
+        <!-- Flash messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-wrap">
+              {% for category, message in messages %}
+                <p class="flash {{ category }}">{{ message }}</p>
+              {% endfor %}
             </div>
-            </form>
-        </div>
+          {% endif %}
+        {% endwith %}
 
-        <!-- 📝 Register Form -->
-        <div class="auth-box">
-            <h2>Register for KushMods</h2>
-            <p>Join to upload and explore mods!</p>
+        <!-- ===== Login ===== -->
+        <h2>Continue to <span class="header-span">GROW</span></h2>
+        <h3>Login</h3>
 
-            {% with messages = get_flashed_messages(with_categories=true) %}
-                {% if messages %}
-                    {% for category, message in messages %}
-                        <p class="error-msg">{{ message }}</p>
-                    {% endfor %}
-                {% endif %}
-            {% endwith %}
+        {% if error %}
+          <p class="error-msg">{{ error }}</p>
+        {% endif %}
 
-            <!-- Register form -->
-            <form action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+        <form id="login-form" class="form1" action="{{ url_for('login') }}" method="POST">
+          <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
 
-            <label>Username</label>
-            <input type="text" name="username" required>
+          <input type="text" name="email" required placeholder="Email or Username">
+          <input type="password" name="password" required placeholder="Password">
 
-            <label>Email</label>
-            <input type="email" name="email" required>
+          <button id="login-btn" type="submit" class="auth-btn-submit">Log In</button>
 
-            <label>Password</label>
-            <input type="password" id="password" name="password" required>
+          <div class="password-recovery">
+            <img src="/static/img/info-img.png" alt="" class="infoimg">
+            <p><a href="{{ url_for('forgot_password') }}">Forgot your password?</a></p>
+          </div>
 
-            <label>Confirm Password</label>
-            <input type="password" id="confirm_password" name="confirm_password" required>
+          {% if RECAPTCHA_ENABLED %}
+          <div style="display:flex;justify-content:center" class="g-recaptcha-container">
+            <div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
+          </div>
+          {% endif %}
+          
+          <div class="other-sign-in">
+            <span class="span-line">_______</span>
+            <span class="word-line">Or Sign in With</span>
+            <span class="span-line">_______</span>
+          </div>
 
-            <p id="password_error" class="error-msg" style="display: none;">Passwords do not match.</p>
+          <div class="oauth-buttons">
+            <a href="/login/google" class="auth-btn google-btn">
+              <img src="/static/img/Google__G__logo.svg.webp" alt="" width="40">
+            </a>
+            <a href="/login/github" class="auth-btn github-btn">
+              <img src="/static/img/github-logo.png" alt="" width="40">
+            </a>
+          </div>
+        </form>
 
-            <button type="submit" class="auth-btn">Register</button>
-            </form>
-        </div>
+          <div class="switch">
+              <button class="switch-button">
+                  <img class="right-arrow" src="/static/img/4-arrows-right.png" alt="" width="150">
+              </button>
+          </div>
+         
+        <!-- ===== Register ===== -->
+
+        <h2><span class="header-span">Begin</span> to Grow</h2>
+        <h3>Register for KushMods</h3>
+
+        <form id="register-form" class="form2" action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+          <!-- You exempted the route; CSRF hidden is fine to keep -->
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <input type="text" name="username" required placeholder="Create a username">
+          <input type="email" name="email" required placeholder="example@example.com">
+          <input type="password" id="password" name="password" required placeholder="Create a password">
+          <input type="password" id="confirm_password" name="confirm_password" required placeholder="Confirm password">
+
+          <button id="register-btn" type="submit" class="auth-btn-submit">Register</button>
+
+          {% if RECAPTCHA_ENABLED %}
+            <div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
+          {% endif %}
+
+          <div class="other-sign-in">
+            <span class="span-line">_______</span>
+            <span class="word-line">Or Sign up With</span>
+            <span class="span-line">_______</span>
+          </div>
+
+          <div class="oauth-buttons">
+            <a href="/login/google" class="auth-btn google-btn">
+              <img src="/static/img/Google__G__logo.svg.webp" alt="" width="40">
+            </a>
+            <a href="/login/github" class="auth-btn github-btn">
+              <img src="/static/img/github-logo.png" alt="" width="40">
+            </a>
+          </div>
+        </form>
+      </div>
     </div>
+  </div>
 
-    <!-- ✅ Shared reCAPTCHA centered below both forms -->
-    <div style="margin-top: 20px; display: flex; justify-content: center;">
-        <div class="g-recaptcha" data-sitekey="6Le8h5IrAAAAAGeWtrTIDYfcAf8aVlyxz7eDpZpB"></div>
-    </div>
-</div>
+  <!-- Submit guards: ensure recaptcha is present and prevent double-submit -->
+  {% if RECAPTCHA_ENABLED %}
+  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <script>
+    function guardForm(formId, buttonId) {
+      const form = document.getElementById(formId);
+      const btn  = document.getElementById(buttonId);
+      if (!form) return;
 
-<!-- ✅ Script to inject token into either form -->
-<script>
-document.querySelectorAll("form").forEach(form => {
-    form.addEventListener("submit", function (e) {
-        const token = document.querySelector("[name='g-recaptcha-response']")?.value;
+      let submitting = false;
+      form.addEventListener('submit', function (e) {
+        if (submitting) { e.preventDefault(); return; }
 
-        if (!token) {
-            e.preventDefault();
-            alert("Please complete the CAPTCHA before submitting.");
-            return;
+        const tokenField =
+          form.querySelector('textarea[name="g-recaptcha-response"], input[name="g-recaptcha-response"]');
+
+        if (!tokenField || !tokenField.value) {
+          e.preventDefault();
+          try { grecaptcha.reset(); } catch (_) {}
+          alert("Please complete the CAPTCHA before submitting.");
+          return;
         }
 
-        if (!form.querySelector("input[name='g-recaptcha-response']")) {
-            const hidden = document.createElement("input");
-            hidden.type = "hidden";
-            hidden.name = "g-recaptcha-response";
-            hidden.value = token;
-            form.appendChild(hidden);
-        }
+        submitting = true;
+        if (btn) { btn.disabled = true; btn.setAttribute('aria-busy','true'); }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      guardForm('login-form', 'login-btn');
+      guardForm('register-form', 'register-btn');
+      {% if error %} try { grecaptcha.reset(); } catch (_) {} {% endif %}
     });
-});
-</script>
-
+  </script>
+  {% endif %}
 </body>
 </html>

@@ -5,6 +5,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{{ mod.title }} - LeafMods</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v={{ config['BUILD_VERSION'] }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}?v={{ config['BUILD_VERSION'] }}" sizes="any">
 </head>
 <body>
   <header>
@@ -15,21 +16,34 @@
         </a>
       </div>
       <nav>
-          <ul>
-              <li><a href="{{ url_for('upload') }}">Upload</a></li>
-              {% if current_user.is_authenticated %}
-              <li><a href="{{ url_for('account') }}">Account</a></li>
-              {% else %}
-              <li><a href="{{ url_for('login') }}">Login</a></li>
-              {% endif %}
-              {% if current_user.is_admin %}
-                  <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
-              {% endif %}
+        <ul>
+          {% if current_user.is_authenticated %}
+          <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+          {% endif %}
+          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          {% if current_user.is_authenticated %}
+          <li><a href="{{ url_for('account') }}">Account</a></li>
+          {% else %}
+          <li><a href="{{ url_for('login') }}">Login</a></li>
+          {% endif %}
+          {% if current_user.is_admin %}
+              <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+          {% endif %}
         </ul>
       </nav>
     </div>
   </header>
-  <div class="mod-wrapper">
+    {% if current_user.is_authenticated %}
+      <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="floating-bookmark-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if mod_bookmarked %}
+          <button type="submit" class="floating-bookmark-btn bookmarked" title="Remove from bookmarks">🔖</button>
+        {% else %}
+          <button type="submit" class="floating-bookmark-btn" title="Bookmark this mod">📖</button>
+        {% endif %}
+      </form>
+    {% endif %}
+    <div class="mod-wrapper">
     <div class="viewer">
       {% if mod.gallery and mod.gallery|length > 0 %}
         <!-- If gallery images exist, use them -->
@@ -72,6 +86,10 @@
       {% if mod.version %}
         <p><strong>Version:</strong> {{ mod.version }}</p>
       {% endif %}
+            {% if mod.game_version %}
+        <p><strong>Game Version:</strong> {{ mod.game_version }}</p>
+      {% endif %}
+      <p><strong>Support Links:</strong>
       <div class="support-links">
         {% if mod.uploader_kofi_link %}
           <a href="{{ mod.uploader_kofi_link }}" target="_blank" rel="noopener">
@@ -85,7 +103,7 @@
         {% endif %}
         {% if mod.uploader_paypal_link %}
           <a href="{{ mod.uploader_paypal_link }}" target="_blank" rel="noopener">
-            <img src="{{ url_for('static', filename='img/paypal.png') }}" alt="PayPal" class="support-icon">
+            <img src="{{ url_for('static', filename='img/paypal.svg') }}" alt="PayPal" class="support-icon">
           </a>
         {% endif %}
       </div>
@@ -95,6 +113,7 @@
       </a>
     </div>
   </div>
+
 <div class="comment-section">
   <h2><span class="emoji">💬</span> Comments</h2>
   <div class="comments-list">
@@ -108,7 +127,8 @@
           </strong>
           <span class="timestamp">{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
         </div>
-        <div class="comment-body">{{ c.comment }}</div>
+        <!-- Use |safe to render <br> tags, since we sanitized the content server-side -->
+        <div class="comment-body">{{ c.comment|safe }}</div>
         <form method="POST" action="{{ url_for('toggle_comment_like', comment_id=c.id) }}" class="like-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if c.id in liked_comments %}
@@ -126,15 +146,29 @@
   {% if current_user.is_authenticated %}
   <form method="POST" action="{{ url_for('post_comment', mod_id=mod.id) }}" class="comment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <textarea name="comment" rows="4" placeholder="Write something cool..." required></textarea>
+    <textarea 
+      name="comment" 
+      rows="4" 
+      placeholder="Write something cool... (Press Enter for line breaks)" 
+      required></textarea>
     <button type="submit" class="comment-btn">Post Comment</button>
   </form>
   {% else %}
   <p class="login-prompt"><a href="{{ url_for('login', next=request.path) }}">Log in</a> to post a comment.</p>
   {% endif %}
 </div>
+
 <footer>
   <p>&copy; 2025 LeafMods. All game titles, images, and artwork are copyright of their respective owners and used for identification purposes only. All rights reserved.</p>
 </footer>
+<script>
+  const t0 = Date.now();
+  addEventListener("pagehide", () => {
+    navigator.sendBeacon(
+      "/api/analytics/beacon",
+      new Blob([JSON.stringify({event:"view_end", dwell_ms: Date.now() - t0})], {type:"application/json"})
+    );
+  });
+</script>
 </body>
 </html>
