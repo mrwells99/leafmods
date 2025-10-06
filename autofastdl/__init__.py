@@ -71,6 +71,7 @@ def build_project(project_id: int):
     import json
     import subprocess
     import shutil
+    import time
     from datetime import datetime
     from pathlib import Path
     
@@ -122,17 +123,17 @@ def build_project(project_id: int):
     # Download with SteamCMD (with retries)
     appid = proj["appid"]
     item_id = proj["workshop_item_id"]
-
+    
     update_log("steamcmd_download", "started", f"Downloading workshop item {item_id}")
-
+    
     max_retries = 3
-    retry_delay = 5  # seconds
-
+    retry_delay = 5
+    download_success = False
+    
     for attempt in range(1, max_retries + 1):
         try:
             update_log("steamcmd_download", "running", f"Attempt {attempt}/{max_retries}")
             
-            # Run SteamCMD
             cmd = [
                 "/usr/games/steamcmd",
                 "+login", "anonymous",
@@ -140,7 +141,6 @@ def build_project(project_id: int):
                 "+quit"
             ]
             
-            # Set proper environment with full PATH
             env = os.environ.copy()
             env['PATH'] = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games'
             
@@ -148,79 +148,70 @@ def build_project(project_id: int):
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=900,  # 15 minute timeout for large items
+                timeout=900,
                 env=env
             )
             
-            # Log the output
             update_log("steamcmd_download", "completed", 
-                    f"Attempt {attempt} - Return code: {result.returncode}\nStdout: {result.stdout[:500]}\nStderr: {result.stderr[:500]}")
+                       f"Attempt {attempt} - Return code: {result.returncode}\nStdout: {result.stdout[:500]}")
             
             if result.returncode == 0:
-            # Success! Break out of retry loop
+                download_success = True
                 break
             else:
                 if attempt < max_retries:
                     update_log("steamcmd_download", "retry", f"Attempt {attempt} failed, retrying in {retry_delay}s...")
-                    import time
                     time.sleep(retry_delay)
-                else:
-                    log_data["status"] = "failed"
-                    update_log("steamcmd_download", "failed", f"All {max_retries} attempts failed")
-                    flash(f"Build failed after {max_retries} attempts! Check log at {log_path}", "danger")
-                    return redirect(url_for("autofastdl.view_project", project_id=project_id))
-        
-    except subprocess.TimeoutExpired:
-        if attempt < max_retries:
-            update_log("steamcmd_download", "timeout", f"Attempt {attempt} timed out after 15 minutes, retrying...")
-            import time
-            time.sleep(retry_delay)
-        else:
+                    
+        except subprocess.TimeoutExpired:
+            if attempt < max_retries:
+                update_log("steamcmd_download", "timeout", f"Attempt {attempt} timed out, retrying...")
+                time.sleep(retry_delay)
+            else:
+                log_data["status"] = "failed"
+                update_log("steamcmd_download", "failed", f"Timed out after {max_retries} attempts")
+                flash(f"Build timed out after {max_retries} attempts!", "danger")
+                return redirect(url_for("autofastdl.view_project", project_id=project_id))
+        except Exception as e:
             log_data["status"] = "failed"
-            update_log("steamcmd_download", "failed", f"Timed out after {max_retries} attempts")
-            flash(f"Build timed out after {max_retries} attempts! Check log at {log_path}", "danger")
+            update_log("error", "failed", str(e))
+            flash(f"Build error: {str(e)}", "danger")
             return redirect(url_for("autofastdl.view_project", project_id=project_id))
-        
-        # Find and copy the downloaded file
-        steam_workshop_path = Path.home() / ".local" / "share" / "Steam" / "steamapps" / "workshop" / "content" / str(appid) / str(item_id)
-        
-        if not steam_workshop_path.exists():
-            log_data["status"] = "failed"
-            update_log("copy_gma", "failed", f"Workshop path not found: {steam_workshop_path}")
-            flash(f"Download succeeded but files not found at {steam_workshop_path}", "danger")
-            return redirect(url_for("autofastdl.view_project", project_id=project_id))
-        
-        # Find .gma file (or copy entire directory if no .gma)
-        gma_files = list(steam_workshop_path.glob("*.gma"))
-        
-        if gma_files:
-            # Copy .gma file
-            gma_src = gma_files[0]
-            gma_dest = f"{raw_dir}/{item_id}.gma"
-            shutil.copy2(gma_src, gma_dest)
-            update_log("copy_gma", "success", f"Copied {gma_src.name} to {gma_dest}")
-        else:
-            # No .gma, copy entire directory
-            for item in steam_workshop_path.iterdir():
-                if item.is_file():
-                    shutil.copy2(item, raw_dir)
-                elif item.is_dir():
-                    shutil.copytree(item, f"{raw_dir}/{item.name}", dirs_exist_ok=True)
-            update_log("copy_files", "success", f"Copied all files from {steam_workshop_path}")
-        
-        # Success!
-        log_data["status"] = "completed"
-        update_log("build", "success", f"Build completed successfully")
-        flash(f"Build {build_id} completed! Files in {raw_dir}", "success")
-        
-    except subprocess.TimeoutExpired:
+    
+    if not download_success:
         log_data["status"] = "failed"
-        update_log("steamcmd_download", "failed", "SteamCMD timed out after 5 minutes")
-        flash(f"Build timed out! Check log at {log_path}", "danger")
-        
-    except Exception as e:
+        update_log("steamcmd_download", "failed", f"All {max_retries} attempts failed")
+        flash(f"Build failed after {max_retries} attempts!", "danger")
+        return redirect(url_for("autofastdl.view_project", project_id=project_id))
+    
+    # Find and copy the downloaded file
+    steam_workshop_path = Path.home() / ".local" / "share" / "Steam" / "steamapps" / "workshop" / "content" / str(appid) / str(item_id)
+    
+    if not steam_workshop_path.exists():
         log_data["status"] = "failed"
-        update_log("error", "failed", str(e))
-        flash(f"Build error: {str(e)}", "danger")
+        update_log("copy_gma", "failed", f"Workshop path not found: {steam_workshop_path}")
+        flash(f"Download succeeded but files not found at {steam_workshop_path}", "danger")
+        return redirect(url_for("autofastdl.view_project", project_id=project_id))
+    
+    # Find .gma file
+    gma_files = list(steam_workshop_path.glob("*.gma"))
+    
+    if gma_files:
+        gma_src = gma_files[0]
+        gma_dest = f"{raw_dir}/{item_id}.gma"
+        shutil.copy2(gma_src, gma_dest)
+        update_log("copy_gma", "success", f"Copied {gma_src.name} to {gma_dest}")
+    else:
+        for item in steam_workshop_path.iterdir():
+            if item.is_file():
+                shutil.copy2(item, raw_dir)
+            elif item.is_dir():
+                shutil.copytree(item, f"{raw_dir}/{item.name}", dirs_exist_ok=True)
+        update_log("copy_files", "success", f"Copied all files from {steam_workshop_path}")
+    
+    # Success!
+    log_data["status"] = "completed"
+    update_log("build", "success", f"Build completed successfully")
+    flash(f"Build {build_id} completed! Files in {raw_dir}", "success")
     
     return redirect(url_for("autofastdl.view_project", project_id=project_id))
