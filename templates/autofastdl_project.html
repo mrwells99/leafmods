@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>{{ proj.name }}</h1>
+  <p>Game: {{ proj.game_key }} (AppID {{ proj.appid }})</p>
+  <p>Workshop Item ID: {{ proj.workshop_item_id }}</p>
+
+  <form method="post" action="{{ url_for('autofastdl.build_project', project_id=proj.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit">Build Now</button>
+  </form>
+
+  <p style="margin-top:1rem;color:#777;">(Build is a stub until we wire SteamCMD in Chunk 2.)</p>
+{% endblock %}

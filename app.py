@@ -11,7 +11,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
-
+from autofastdl import bp as autofastdl_bp
 from b2sdk.v2 import InMemoryAccountInfo, B2Api
 from PIL import Image, ImageOps
 import requests
@@ -81,6 +81,7 @@ elif env in ("stage", "staging"):
     app.config.from_object(StagingConfig)
 else:
     app.config.from_object(ProductionConfig)
+app.register_blueprint(autofastdl_bp)
 
 # trust proxy headers (nginx -> gunicorn)
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -764,7 +765,6 @@ def _startup_once():
 # ---------------------------
 # Routes
 # ---------------------------
-@app.route("/")
 @app.route("/")
 def home():
     from db import get_db_connection
