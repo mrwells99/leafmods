@@ -67,15 +67,38 @@ def view_project(project_id: int):
 @bp.post("/autofastdl/<int:project_id>/build")
 @login_required
 def build_project(project_id: int):
-    # For now, just validate ownership & stub a message.
+    import os
+    import json
+    from datetime import datetime
+    
+    # Validate ownership
     conn = get_db_connection()
     cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT user_id FROM fastdl_projects WHERE id=%s", (project_id,))
+    cur.execute("SELECT user_id, name FROM fastdl_projects WHERE id=%s", (project_id,))
     row = cur.fetchone()
     cur.close(); conn.close()
-
+    
     if not row or row["user_id"] != current_user.id:
         abort(404)
-
-    flash("Build started (stub). Chunk 2 will download the .gma.", "info")
+    
+    # Create build folder
+    build_id = f"{project_id}_{int(datetime.now().timestamp())}"
+    build_dir = f"/srv/leafmods_autofastdl/builds/{build_id}"
+    os.makedirs(build_dir, exist_ok=True)
+    
+    # Write JSON log
+    log_data = {
+        "build_id": build_id,
+        "project_id": project_id,
+        "project_name": row["name"],
+        "started_at": datetime.now().isoformat(),
+        "status": "initialized",
+        "steps": []
+    }
+    
+    log_path = f"{build_dir}/build.log.json"
+    with open(log_path, "w") as f:
+        json.dump(log_data, f, indent=2)
+    
+    flash(f"Build {build_id} created! Check {build_dir}", "success")
     return redirect(url_for("autofastdl.view_project", project_id=project_id))

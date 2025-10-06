@@ -1,0 +1,173 @@
+Chunk 0 — Project Skeleton (no Steam, no CDN yet)
+
+Create a new Flask blueprint + route: /autofastdl (landing page) and /dashboard/fastdl (empty dashboard behind login).
+
+Add a nav item AutoFastDL → /autofastdl.
+
+Make a local working dir: /srv/leafmods_autofastdl/ with subfolders: tmp/, builds/, output/.
+Done when… you can click “AutoFastDL” in your navbar and see a simple landing page with a “Create project” button that currently does nothing.
+
+Chunk 1 — Single-Item Smoke Test (manual input → local output)
+
+Build a minimal form on the dashboard: fields = Project name, AppID (default 4000), Workshop Item ID (single).
+
+Backend “Build” handler (synchronous for now):
+
+Creates a build folder: builds/<build_id>/.
+
+Writes a tiny JSON log file (so you can tail progress later).
+Done when… clicking “Build” just creates the folder + log, no Steam yet.
+
+Chunk 2 — Download Stage (SteamCMD)
+
+Install/config SteamCMD on the box you’ll run builds on.
+
+From the build handler, shell out to download one workshop item:
+output raw/<item_id>.gma inside the build folder.
+
+Add basic retry/backoff and capture stdout/stderr to your build log.
+Done when… a .gma file appears under builds/<build_id>/raw/ for the given ID.
+
+Chunk 3 — Extract & Filter (client assets only)
+
+Extract the .gma into extracted/<item_id>/.
+
+Walk extracted files and keep only:
+materials/, models/, sound/, resource/, particles/, scripts/, maps/.
+
+Sanitize paths (no .., no absolute paths, drop hidden/OS junk).
+
+Ensure model companions are present (.mdl, .vvd, .vtx variants, .phy).
+Done when… builds/<build_id>/extracted_flat/ contains a clean tree of client-facing files only.
+
+Chunk 4 — FastDL Packaging (bz2 + local host)
+
+Mirror extracted_flat/ into output/<project_slug>/garrysmod/….
+
+bzip2 every file (overwrite, keep same relative paths).
+
+For the very first test, serve locally via your Nginx (no B2/CDN yet):
+e.g., https://fastdl.local/<project_slug>/garrysmod/.
+
+Compute and store file_count + total_size for the build.
+Done when… you can navigate in a browser to a bz2’d file under your local FastDL URL.
+
+Chunk 5 — Manifest Generation (JSON list)
+
+Generate manifest.json as a flat JSON array of relative paths without .bz2.
+
+Save it alongside output (e.g., output/<project_slug>/manifest.json) and also copy to a public web path (for now, serve from Nginx at …/manifests/<manifest_id>.json).
+
+Record build metadata (file count, total bytes, manifest URL) in DB.
+Done when… you can open the manifest URL in a browser and see the JSON array.
+
+Chunk 6 — Lua Loader (dynamic fetch)
+
+Build a tiny “Download Lua” button on the dashboard that serves a prefilled zz_leafmods_fastdl.lua:
+
+Contains MANIFEST_URL (unguessable query token you generate per project).
+
+Fetches JSON → resource.AddFile loop.
+
+Writes a cache to data/ and retries once on Initialize.
+
+Show a copyable sv_downloadurl for the project’s FastDL base URL.
+Done when… you can drop the Lua on a test server, set sv_downloadurl, restart, and see the console log: “Registered N FastDL files.”
+
+Chunk 7 — End-to-End Join Test (local)
+
+Point a clean GMod client at your test server with no content installed.
+
+Verify: map downloads from FastDL, models/materials/sounds download, no purple/ERRORs.
+
+Simulate a brief HTTP outage (stop Nginx) and confirm the cache fallback still lets you join.
+Done when… a fresh client can join and see assets correctly; outage still uses cached manifest.
+
+Chunk 8 — Collections (still “no Steam integration,” just multi-ID support)
+
+Extend the form to accept multiple Workshop Item IDs (one per line).
+
+Loop the download/extract/filter/packaging across all IDs; de-dupe paths before packaging.
+
+Show per-item status in the build log (so users can pinpoint failures).
+Done when… you can build from a small list of item IDs and it all still works.
+
+Chunk 9 — Storage & CDN (swap local Nginx → B2/CDN)
+
+Wire a “Storage target” config (start with Backblaze B2 bucket + CDN).
+
+Replace the local output sync with rclone sync (or B2 SDK) to b2:leafmods-fastdl/<project_slug>/.
+
+Update the project’s FastDL base URL and manifest URL to the CDN domain.
+
+Set strong cache headers on content; disable directory listing at origin.
+Done when… your test server uses the CDN URL for sv_downloadurl and client downloads succeed.
+
+Chunk 10 — Build UX & Logs (nice dashboard)
+
+Project page shows:
+
+Last build time, file count, total size.
+
+FastDL URL, manifest URL, Lua download button, rotate-key button.
+
+A progress log (tail of the build log) with success/error badges.
+
+Add a “Rebuild” button that reruns the pipeline.
+Done when… you can watch a build’s steps from the dashboard and grab everything you need from one page.
+
+Chunk 11 — Background Jobs (don’t block Flask)
+
+Move the build into a worker (Celery/RQ + Redis). Keep logs streaming to the DB or a file you tail via SSE/polling.
+
+Ensure multiple builds queue safely; lock by project to avoid simultaneous rebuilds.
+Done when… you can trigger a build and keep browsing the site; the build completes in the background and the dashboard updates status.
+
+Chunk 12 — Auto-Sync (simple, safe)
+
+Nightly scheduler: fetch item metadata (time_updated) for your project’s workshop items. If anything changed since last build → enqueue a new build.
+
+“Check for updates” button to do the same ad-hoc.
+Done when… changing any item causes the next nightly job (or the button) to kick off a new build automatically.
+
+Chunk 13 — Quotas & Guardrails (even if still free)
+
+Add per-user counters in DB: total storage used, last month’s build count, current projects.
+
+Set soft limits (e.g., warn at 10GB, 1 active project), with UI messages—not hard blocking yet.
+
+Rate-limit manifest fetches by IP/key to prevent abuse.
+Done when… you can see usage on the dashboard and the app warns on overages.
+
+Chunk 14 — Docs & One-Pager
+
+/autofastdl landing: hero, 3-step graphic, “Get Started”.
+
+Quickstart guide on the project page:
+
+Set sv_downloadurl.
+
+Download Lua loader to lua/autorun/server/.
+
+Restart server.
+
+Troubleshooting: purple textures, missing companions, HTTP blocked, wrong URL.
+Done when… a stranger could follow the page and get it working without your help.
+
+Chunk 15 — Real-World Beta
+
+Dogfood on your JB/Lounge servers.
+
+Invite 10–25 admins (Discords/Reddit DM) for a free beta.
+
+Add a small “Powered by LeafMods AutoFastDL” footer + feedback link on the dashboard.
+Done when… you’ve got multiple external servers using it and you’ve fixed the first round of “oh wow didn’t expect that” issues.
+
+Chunk 16 — Flip to CDN-only & Prep Monetization (optional next)
+
+Remove local serving paths in code (keep them for dev only).
+
+Add plan fields (free/pro) and usage checks (no paywall yet).
+
+Wire Stripe skeleton (hidden), or just keep it ready for when you’re confident.
+Done when… you’re confident the pipeline relies only on your CDN path and your data model can support tiers later.
