@@ -69,36 +69,128 @@ def view_project(project_id: int):
 def build_project(project_id: int):
     import os
     import json
+    import subprocess
+    import shutil
     from datetime import datetime
+    from pathlib import Path
     
     # Validate ownership
     conn = get_db_connection()
     cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT user_id, name FROM fastdl_projects WHERE id=%s", (project_id,))
-    row = cur.fetchone()
+    cur.execute("""
+        SELECT user_id, name, appid, workshop_item_id 
+        FROM fastdl_projects WHERE id=%s
+    """, (project_id,))
+    proj = cur.fetchone()
     cur.close(); conn.close()
     
-    if not row or row["user_id"] != current_user.id:
+    if not proj or proj["user_id"] != current_user.id:
         abort(404)
     
     # Create build folder
     build_id = f"{project_id}_{int(datetime.now().timestamp())}"
     build_dir = f"/srv/leafmods_autofastdl/builds/{build_id}"
-    os.makedirs(build_dir, exist_ok=True)
+    raw_dir = f"{build_dir}/raw"
+    os.makedirs(raw_dir, exist_ok=True)
     
-    # Write JSON log
+    # Initialize log
     log_data = {
         "build_id": build_id,
         "project_id": project_id,
-        "project_name": row["name"],
+        "project_name": proj["name"],
+        "appid": proj["appid"],
+        "workshop_item_id": proj["workshop_item_id"],
         "started_at": datetime.now().isoformat(),
-        "status": "initialized",
+        "status": "downloading",
         "steps": []
     }
     
     log_path = f"{build_dir}/build.log.json"
-    with open(log_path, "w") as f:
-        json.dump(log_data, f, indent=2)
     
-    flash(f"Build {build_id} created! Check {build_dir}", "success")
+    def update_log(step_name, status, details=""):
+        log_data["steps"].append({
+            "name": step_name,
+            "status": status,
+            "timestamp": datetime.now().isoformat(),
+            "details": details
+        })
+        with open(log_path, "w") as f:
+            json.dump(log_data, f, indent=2)
+    
+    update_log("init", "success", f"Created build directory: {build_dir}")
+    
+    # Download with SteamCMD
+    appid = proj["appid"]
+    item_id = proj["workshop_item_id"]
+    
+    update_log("steamcmd_download", "started", f"Downloading workshop item {item_id}")
+    
+    try:
+        # Run SteamCMD
+        cmd = [
+            "steamcmd",
+            "+login", "anonymous",
+            "+workshop_download_item", str(appid), str(item_id),
+            "+quit"
+        ]
+        
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=300  # 5 minute timeout
+        )
+        
+        # Log the output
+        update_log("steamcmd_download", "completed", 
+                   f"Return code: {result.returncode}\nStdout: {result.stdout[:500]}\nStderr: {result.stderr[:500]}")
+        
+        if result.returncode != 0:
+            log_data["status"] = "failed"
+            update_log("steamcmd_download", "failed", f"SteamCMD failed with code {result.returncode}")
+            flash(f"Build failed! Check log at {log_path}", "danger")
+            return redirect(url_for("autofastdl.view_project", project_id=project_id))
+        
+        # Find and copy the downloaded file
+        steam_workshop_path = Path.home() / ".steam" / "steamapps" / "workshop" / "content" / str(appid) / str(item_id)
+        
+        if not steam_workshop_path.exists():
+            log_data["status"] = "failed"
+            update_log("copy_gma", "failed", f"Workshop path not found: {steam_workshop_path}")
+            flash(f"Download succeeded but files not found at {steam_workshop_path}", "danger")
+            return redirect(url_for("autofastdl.view_project", project_id=project_id))
+        
+        # Find .gma file (or copy entire directory if no .gma)
+        gma_files = list(steam_workshop_path.glob("*.gma"))
+        
+        if gma_files:
+            # Copy .gma file
+            gma_src = gma_files[0]
+            gma_dest = f"{raw_dir}/{item_id}.gma"
+            shutil.copy2(gma_src, gma_dest)
+            update_log("copy_gma", "success", f"Copied {gma_src.name} to {gma_dest}")
+        else:
+            # No .gma, copy entire directory
+            for item in steam_workshop_path.iterdir():
+                if item.is_file():
+                    shutil.copy2(item, raw_dir)
+                elif item.is_dir():
+                    shutil.copytree(item, f"{raw_dir}/{item.name}", dirs_exist_ok=True)
+            update_log("copy_files", "success", f"Copied all files from {steam_workshop_path}")
+        
+        # Success!
+        log_data["status"] = "completed"
+        update_log("build", "success", f"Build completed successfully")
+        flash(f"Build {build_id} completed! Files in {raw_dir}", "success")
+        
+    except subprocess.TimeoutExpired:
+        log_data["status"] = "failed"
+        update_log("steamcmd_download", "failed", "SteamCMD timed out after 5 minutes")
+        flash(f"Build timed out! Check log at {log_path}", "danger")
+        
+    except Exception as e:
+        log_data["status"] = "failed"
+        update_log("error", "failed", str(e))
+        flash(f"Build error: {str(e)}", "danger")
+    
     return redirect(url_for("autofastdl.view_project", project_id=project_id))
