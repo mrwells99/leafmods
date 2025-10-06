@@ -133,14 +133,18 @@ def build_project(project_id: int):
             "+workshop_download_item", str(appid), str(item_id),
             "+quit"
         ]
-        
+
+        # Set proper environment with full PATH
+        env = os.environ.copy()
+        env['PATH'] = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games'
+
         result = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
-            timeout=300  # 5 minute timeout
+            timeout=300,  # 5 minute timeout
+            env=env  # Add this line
         )
-        
         # Log the output
         update_log("steamcmd_download", "completed", 
                    f"Return code: {result.returncode}\nStdout: {result.stdout[:500]}\nStderr: {result.stderr[:500]}")
