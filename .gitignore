@@ -1,1 +1,10 @@
 static/mods/
+__pycache__/
+*.pyc
+.env
+scripts/
+notes.txt
+app.py.bak
+jailbreak.txt
+lounge.txt
+autofastdl.txt

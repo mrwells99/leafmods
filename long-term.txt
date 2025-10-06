@@ -44,17 +44,7 @@ Track what gets clicks/downloads → iterate.
 
 🔒 Security & Reliability
 
-Input sanitization: keep using bleach on form data, sanitize filenames with secure_filename().
-
-Ownership checks: ensure only uploader/admin can edit/delete mods, comments, etc.
-
 OAuth spoofing: when enabling OAuth, verify tokens server-side (/tokeninfo or JWT).
-
-File endpoint safety: keep secure_filename(), Jinja autoescape, and serve only from the mods bucket/dir.
-
-ClamAV: upgrade RAM (2–4 GB minimum) so ClamAV can actually scan big files reliably.
-
-Keep DB and uploads locked down with least privilege.
 
 ⚡ Infrastructure Scaling
 
@@ -69,3 +59,4 @@ Growth path:
 Separate DB onto managed DO instance.
 
 Eventually load balancer + multiple app droplets.
+
