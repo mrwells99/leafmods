@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ===== settings for YOUR staging box =====
+HOST="deploy@192.168.1.194"
+APP_DIR="/var/www/leafmods-stage/current"
+VENV="/opt/leafmods-stage/.venv"
+SERVICE="leafmods-stage"
+# ========================================
+
+# Support a dry-run: scripts/ship-stage --dry-run
+DRYRUN="${1:-}"
+RSYNC_FLAGS="-az --delete --info=progress2"
+if [[ "$DRYRUN" == "--dry-run" ]]; then
+  RSYNC_FLAGS="$RSYNC_FLAGS -n"
+  echo "🔍 Dry run: showing what would change…"
+fi
+
+echo "🚚 Syncing files to $HOST:$APP_DIR ..."
+rsync $RSYNC_FLAGS \
+  --exclude ".git/" \
+  --exclude ".venv/" \
+  --exclude "__pycache__/" \
+  --exclude "*.pyc" \
+  --exclude "node_modules/" \
+  --exclude ".DS_Store" \
+  --exclude ".env*" \
+  --exclude "static/mods/" \
+  ./ "$HOST:$APP_DIR/"
+
+if [[ "$DRYRUN" == "--dry-run" ]]; then
+  echo "✅ Dry run complete. No changes made."
+  exit 0
+fi
+
+echo "📦 Installing/Updating Python deps on server…"
+ssh "$HOST" "$VENV/bin/pip install -r $APP_DIR/requirements.txt"
+
+# If you use Alembic/Flask-Migrate, uncomment:
+# echo "🗃️  Running DB migrations…"
+# ssh "$HOST" "$VENV/bin/flask --app $APP_DIR/app.py db upgrade"
+
+echo "🔄 Restarting service: $SERVICE …"
+ssh "$HOST" "sudo systemctl restart $SERVICE && systemctl --no-pager --full status $SERVICE -n 5 || true"
+
+echo "✅ Shipped to staging: $HOST ($SERVICE)"
