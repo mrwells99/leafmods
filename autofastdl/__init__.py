@@ -156,7 +156,7 @@ def build_project(project_id: int):
             return redirect(url_for("autofastdl.view_project", project_id=project_id))
         
         # Find and copy the downloaded file
-        steam_workshop_path = Path.home() / ".steam" / "steamapps" / "workshop" / "content" / str(appid) / str(item_id)
+        steam_workshop_path = Path.home() / ".local" / "share" / "Steam" / "steamapps" / "workshop" / "content" / str(appid) / str(item_id)
         
         if not steam_workshop_path.exists():
             log_data["status"] = "failed"
