@@ -1,6 +1,0 @@
-sudo -u deploy -H bash -lc '
-  set -e
-  rm -rf /var/www/leafmods/current
-  git clone -b main git@github.com:lilplato99/leafmods.git /var/www/leafmods/current
-'
-sudo chown -R deploy:www-data /var/www/leafmods/current
