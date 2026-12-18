@@ -569,30 +569,31 @@ def send_verification_email_pending(pending_row) -> bool:
 # File utils (clam + B2 + images)
 # ---------------------------
 def clam_scan(path, timeout=120):
-    app.logger.info(f"🔍 Starting file security check: {path}")
-    try:
-        size = os.path.getsize(path)
-        if size > 200 * 1024 * 1024:
-            return False, "File too large (max 200MB)"
+    for command in (
+        ["clamdscan", "--no-summary", "--fdpass"],
+        ["clamscan", "--no-summary", "--max-filesize=200M", "--max-scansize=200M"],
+    ):
         try:
             result = subprocess.run(
-                ["clamscan", "--no-summary", "--max-filesize=200M", "--max-scansize=200M", path],
-                capture_output=True, text=True, timeout=30
+                [*command, path], capture_output=True, text=True, timeout=timeout
             )
-            if result.returncode == 0:
-                return True, None
-            elif result.returncode == 1 or "FOUND" in result.stdout:
-                return False, "Potential security threat detected"
+        except FileNotFoundError:
+            continue
         except Exception:
-            pass
-        with open(path, "rb") as f:
-            sample = f.read(1024 * 1024)
-            for pattern in [b"<script", b"eval(", b"system(", b"exec(", b"shell_exec", b"cmd.exe", b"powershell"]:
-                if pattern in sample.lower():
-                    return False, "Suspicious content detected in file"
-        return True, "Basic validation completed (ClamAV unavailable)"
-    except Exception as e:
-        return False, f"File validation failed: {e}"
+            app.logger.exception("ClamAV scan failed")
+            return False, "File could not be scanned. Try again later."
+
+        if result.returncode == 0:
+            return True, None
+        if result.returncode == 1:
+            return False, "Potential security threat detected"
+        return False, "File could not be scanned. Try again later."
+
+    if env in ("dev", "development", "local") and os.getenv("ALLOW_UNSCANNED_UPLOADS") == "1":
+        app.logger.warning("Skipping malware scan because neither ClamAV binary is installed")
+        return True, "scan skipped"
+    return False, "File could not be scanned. Try again later."
+
 
 def upload_to_b2(local_path, remote_path):
     app.logger.info("🔍 DEBUG: Starting B2 upload")
