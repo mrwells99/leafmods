@@ -122,7 +122,6 @@ Qwen (local Qwen3.6-35B-A3B through Pi) is good at **narrow, mechanical, checkab
 |---|---|
 | Delete the dead duplicates, `print()` calls and duplicate imports | **Qwen** |
 | Bring the README in line with the code | **Qwen** draft, you approve |
-| Move AutoFastDL builds to a background job (RQ on the existing Redis) | Claude |
 
 ### What this tests about Qwen
 By the end you'll know where the free model holds up: Phase 0 and the blueprint moves are good tests of Qwen following a pattern under a test suite. If its diffs keep needing rework, that's a useful answer too, and the work isn't wasted because Claude picks it up on the same branch.

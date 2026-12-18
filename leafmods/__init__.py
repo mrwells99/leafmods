@@ -24,7 +24,6 @@ def create_app():
     configure_app(app)
 
     from admin.analytics_bp import analytics_bp
-    from autofastdl import bp as autofastdl_bp
     from routes.analytics_beacon import beacon_bp
     from .blueprints.account import bp as account_bp
     from .blueprints.admin import bp as admin_bp
@@ -39,7 +38,6 @@ def create_app():
 
     app.register_blueprint(analytics_bp)
     app.register_blueprint(beacon_bp)
-    app.register_blueprint(autofastdl_bp)
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1, x_prefix=1)
     app.jinja_env.globals.update(
         RECAPTCHA_ENABLED=app.config.get("RECAPTCHA_ENABLED", True),
