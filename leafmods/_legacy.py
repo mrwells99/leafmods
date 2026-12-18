@@ -1210,70 +1210,6 @@ def logout():
     logout_user()
     return redirect(url_for("home"))
 
-def search():
-    from db import get_db_connection
-    query = request.args.get('q')
-    game_id = request.args.get('game_id')  # Optional game filter
-    
-    if not query:
-        return jsonify({'games': [], 'mods': []})
-    
-    try:
-        query = query.lower()
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        
-        # Search games (only if no game_id filter)
-        games = []
-        if not game_id:
-            cursor.execute("SELECT * FROM games WHERE LOWER(name) LIKE %s", ('%' + query + '%',))
-            games = cursor.fetchall()
-        
-        # Search mods
-        if game_id:
-            cursor.execute("""
-                SELECT m.*, u.username as uploader_username 
-                FROM mods m 
-                JOIN users u ON m.uploader_id = u.id 
-                WHERE m.game_id = %s AND LOWER(m.title) LIKE %s 
-                ORDER BY m.downloads DESC
-            """, (game_id, '%' + query + '%'))
-        else:
-            cursor.execute("""
-                SELECT m.*, u.username as uploader_username 
-                FROM mods m 
-                JOIN users u ON m.uploader_id = u.id 
-                WHERE LOWER(m.title) LIKE %s 
-                ORDER BY m.downloads DESC
-            """, ('%' + query + '%',))
-        mods = cursor.fetchall()
-        
-        # Add bookmark status
-        bookmarked_games = set()
-        bookmarked_mods = set()
-        if current_user.is_authenticated:
-            cursor.execute("SELECT game_id FROM game_bookmarks WHERE user_id = %s", (current_user.id,))
-            bookmarked_games = {row["game_id"] for row in cursor.fetchall()}
-            cursor.execute("SELECT mod_id FROM mod_bookmarks WHERE user_id = %s", (current_user.id,))
-            bookmarked_mods = {row["mod_id"] for row in cursor.fetchall()}
-        
-        # Add bookmark status to results
-        for game in games:
-            game['is_bookmarked'] = game['id'] in bookmarked_games
-        for mod in mods:
-            mod['is_bookmarked'] = mod['id'] in bookmarked_mods
-        
-        conn.close()
-        
-        # Analytics tracking
-        track("search", extra={"q": query, "n": len(games) + len(mods)})
-        
-        return jsonify({'games': games, 'mods': mods})
-        
-    except Exception:
-        current_app.logger.exception("Search failed")
-        return jsonify({"error": "Search failed"}), 500
-
 def privacy_policy():
     return render_template("privacy-policy.html")
 
@@ -1623,7 +1559,6 @@ def register_routes(app):
     app.add_url_rule('/admin/delete_comment/<int:comment_id>', view_func=delete_comment, methods=['POST'])
     app.add_url_rule('/ban/<int:user_id>', view_func=ban_user, methods=['POST'])
     app.add_url_rule('/logout', view_func=logout)
-    app.add_url_rule('/search', view_func=search)
     app.add_url_rule('/privacy-policy', view_func=privacy_policy)
     app.add_url_rule('/set_kofi_link', view_func=set_kofi_link, methods=['POST'])
     app.add_url_rule('/set_patreon_link', view_func=set_patreon_link, methods=['POST'])

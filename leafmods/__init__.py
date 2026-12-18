@@ -54,6 +54,8 @@ def create_app():
 
     _legacy.register_oauth(app)
     _legacy.register_routes(app)
+    from .blueprints.search import bp as search_bp
+    app.register_blueprint(search_bp)
     app.before_request(_debug_auth_cookies)
     app.before_request(_log_posts)
     app.register_error_handler(CSRFError, handle_csrf_error)
