@@ -21,7 +21,7 @@
     <nav>
       <ul>
         {% if current_user.is_authenticated %}
-        <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+        <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
         {% endif %}
         <li><a href="{{ url_for('upload') }}">Upload</a></li>
         <li><a href="{{ url_for('logout') }}">Logout</a></li>
@@ -199,7 +199,7 @@
               <p class="donations-h2-font">Your PayPal e-mail address</p>
             </div>
             <div class="donations-paypal-bottom">
-              <form method="POST" action="{{ url_for('set_paypal_link') }}" class="account-support-form">
+              <form method="POST" action="{{ url_for('account.set_paypal_link') }}" class="account-support-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="donation-form-input-left">
                   <input type="url" name="paypal_link"
@@ -222,7 +222,7 @@
               <p class="donations-h2-font">Your Patreon page</p>
             </div>
             <div class="donations-patreon-bottom">
-              <form method="POST" action="{{ url_for('set_patreon_link') }}" class="account-support-form">
+              <form method="POST" action="{{ url_for('account.set_patreon_link') }}" class="account-support-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="donation-form-input-left">
                   <input type="url" name="patreon_link"
@@ -245,7 +245,7 @@
               <p class="donations-h2-font">Your Kofi page</p>
             </div>
             <div class="donations-kofi-bottom">
-              <form method="POST" action="{{ url_for('set_kofi_link') }}" class="account-support-form">
+              <form method="POST" action="{{ url_for('account.set_kofi_link') }}" class="account-support-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="donation-form-input-left">
                   <input type="url" name="kofi_link"

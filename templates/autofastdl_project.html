@@ -21,12 +21,12 @@
         <nav>
           <ul>
             {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+            <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
             {% endif %}
             <li><a href="{{ url_for('autofastdl.dashboard') }}">AutoFastDL</a></li>
             <li><a href="{{ url_for('upload') }}">Upload</a></li>
             {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('account') }}">Account</a></li>
+            <li><a href="{{ url_for('account.account') }}">Account</a></li>
             {% else %}
             <li><a href="{{ url_for('login') }}">Login</a></li>
             {% endif %}

@@ -3,7 +3,7 @@ from leafmods.models import User
 from leafmods.services import email as email_service, scanning, storage, images, captcha, moderation
 from leafmods.services.email import BASE_URL, SITE_NAME, make_verification_token, send_verification_email_pending
 from leafmods.services.analytics import track
-from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username, is_valid_support_link, _wants_json, admin_required
+from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username, _wants_json, admin_required
 from flask_dance.contrib.google import make_google_blueprint, google
 from flask_dance.contrib.github import make_github_blueprint, github
 from flask import Blueprint
@@ -443,7 +443,7 @@ def verify_pending():
         login_user(User(row["id"], row["username"], row["email"], row.get("is_admin", 0)))
         session["user"] = row["username"]
         flash("Your email is verified! You’re good to go.")
-        return redirect(url_for("account"))
+        return redirect(url_for("account.account"))
 
     cur.execute(
         """
@@ -465,7 +465,7 @@ def verify_pending():
     login_user(User(row["id"], row["username"], row["email"], row.get("is_admin", 0)))
     session["user"] = row["username"]
     flash("Your email is verified! You’re good to go.")
-    return redirect(url_for("account"))
+    return redirect(url_for("account.account"))
 
 @verify_bp.route("/resend-verification", methods=["POST"])
 @limiter.limit("3 per hour")
@@ -479,7 +479,7 @@ def resend_verification():
     if user["email_verified"]:
         conn.close()
         flash("Already verified.")
-        return redirect(url_for("account"))
+        return redirect(url_for("account.account"))
 
     # throttle per-user 5 minutes
     cur.execute("SELECT last_verification_resent_at FROM users WHERE id=%s", (current_user.id,))
@@ -487,7 +487,7 @@ def resend_verification():
     if last and (dt.datetime.utcnow() - last).total_seconds() < 300:
         conn.close()
         flash("Please wait a few minutes before requesting another email.")
-        return redirect(url_for("account"))
+        return redirect(url_for("account.account"))
 
     # generate token on users table (legacy scheme)
     raw, hashed = make_verification_token()
@@ -519,7 +519,7 @@ def resend_verification():
     email_service.send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
     conn.close()
     flash("Verification email sent.")
-    return redirect(url_for("account"))
+    return redirect(url_for("account.account"))
 
 @verify_bp.route("/verify")
 def verify_legacy_user_flow():
@@ -551,7 +551,7 @@ def verify_legacy_user_flow():
     if user["email_verification_expires_at"] and dt.datetime.utcnow() > user["email_verification_expires_at"]:
         conn.close()
         flash("Verification link has expired. Please resend a new one.")
-        return redirect(url_for("account"))
+        return redirect(url_for("account.account"))
 
     cur.execute(
         """
@@ -567,7 +567,7 @@ def verify_legacy_user_flow():
     conn.commit()
     conn.close()
     flash("Your email is verified! You’re good to go.")
-    return redirect(url_for("account"))
+    return redirect(url_for("account.account"))
 
 def google_login():
     from db import get_db_connection
@@ -607,7 +607,7 @@ def google_login():
 
     login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
     session["user"] = user["username"]
-    return redirect(url_for("account"))
+    return redirect(url_for("account.account"))
 
 def github_login():
     from db import get_db_connection
@@ -649,7 +649,7 @@ def github_login():
 
     login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
     session["user"] = user["username"]
-    return redirect(url_for("account"))
+    return redirect(url_for("account.account"))
 
 @limiter.limit("10 per minute")
 @login_required
@@ -1038,7 +1038,7 @@ def edit_mod(mod_id):
     except Exception:
         current_app.logger.debug("track(edit) failed", exc_info=True)
 
-    return redirect(url_for("account"))
+    return redirect(url_for("account.account"))
 
 @login_required
 def toggle_mod_like(mod_id):
@@ -1073,47 +1073,6 @@ def toggle_comment_like(comment_id):
     conn.commit()
     conn.close()
     return redirect(request.referrer or url_for("home"))
-
-@login_required
-def account():
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM mods WHERE uploader_id=%s", (current_user.id,))
-    user_mods = cursor.fetchall()
-    mod_count = len(user_mods)
-    if mod_count == 0:
-        flash("You must upload a mod before setting a support link.", "error")
-    upload_count = mod_count
-    download_total = sum((mod["downloads"] or 0) for mod in user_mods)
-    conn.close()
-    return render_template(
-        "account.html",
-        user=current_user, user_mods=user_mods,
-        upload_count=upload_count, download_total=download_total,
-        user_has_mods=(mod_count > 0)
-    )
-
-def user_profile(username):
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM users WHERE username=%s", (username,))
-    user = cursor.fetchone()
-    if not user:
-        conn.close(); abort(404)
-    cursor.execute(
-        """
-        SELECT mods.*, games.name AS game_name
-        FROM mods
-        JOIN games ON mods.game_id = games.id
-        WHERE uploader_id=%s
-        """,
-        (user["id"],),
-    )
-    mods = cursor.fetchall()
-    conn.close()
-    return render_template("user_profile.html", user=user, mods=mods)
 
 @login_required
 @admin_required
@@ -1212,57 +1171,6 @@ def logout():
 
 def privacy_policy():
     return render_template("privacy-policy.html")
-
-@login_required
-def set_kofi_link():
-    from db import get_db_connection
-    link = (request.form.get('kofi_link') or '').strip()
-    
-    print(f"DEBUG - Received Ko-fi link: '{link}'")  # Debug
-    print(f"DEBUG - User ID: {current_user.id}")     # Debug
-    
-    if link and not is_valid_support_link(link):
-        print("DEBUG - Invalid link")  # Debug
-        flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
-        return redirect(url_for('account'))
-    
-    conn = get_db_connection()
-    cur = conn.cursor()
-    print(f"DEBUG - About to execute UPDATE with link='{link}' and user_id={current_user.id}")  # Debug
-    cur.execute("UPDATE users SET kofi_link=%s WHERE id=%s", (link, current_user.id))
-    rows_affected = cur.rowcount
-    print(f"DEBUG - Rows affected: {rows_affected}")  # Debug
-    conn.commit()
-    conn.close()
-    
-    flash("Ko-fi link updated!", "success")
-    return redirect(url_for('account'))
-
-@login_required
-def set_patreon_link():
-    from db import get_db_connection
-    link = (request.form.get('patreon_link') or '').strip()
-    if link and not is_valid_support_link(link):
-        flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
-        return redirect(url_for('account'))
-    conn = get_db_connection(); cur = conn.cursor()
-    cur.execute("UPDATE users SET patreon_link=%s WHERE id=%s", (link, current_user.id))
-    conn.commit(); conn.close()
-    flash("Patreon link updated!", "success")
-    return redirect(url_for('account'))
-
-@login_required
-def set_paypal_link():
-    from db import get_db_connection
-    link = (request.form.get('paypal_link') or '').strip()
-    if link and not is_valid_support_link(link):
-        flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
-        return redirect(url_for('account'))
-    conn = get_db_connection(); cur = conn.cursor()
-    cur.execute("UPDATE users SET paypal_link=%s WHERE id=%s", (link, current_user.id))
-    conn.commit(); conn.close()
-    flash("PayPal link updated!", "success")
-    return redirect(url_for('account'))
 
 @limiter.limit("5 per hour")
 def forgot_password():
@@ -1435,44 +1343,7 @@ def change_password():
     else:
         flash("Error sending email. Try again later.", "danger")
     
-    return redirect(url_for("account"))
-
-@login_required
-def bookmarks():
-    from db import get_db_connection
-    """Display user's bookmarked games and mods"""
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    
-    # Get bookmarked games
-    cursor.execute("""
-        SELECT g.id, g.name, gb.created_at as bookmarked_at,
-               SUM(m.downloads) AS total_downloads
-        FROM game_bookmarks gb
-        JOIN games g ON gb.game_id = g.id
-        LEFT JOIN mods m ON g.id = m.game_id
-        WHERE gb.user_id = %s
-        GROUP BY g.id, g.name, gb.created_at
-        ORDER BY gb.created_at DESC
-    """, (current_user.id,))
-    bookmarked_games = cursor.fetchall()
-    
-    # Get bookmarked mods
-    cursor.execute("""
-        SELECT m.id, m.title, m.thumbnail_url, m.description, m.downloads,
-               g.name as game_name, mb.created_at as bookmarked_at
-        FROM mod_bookmarks mb
-        JOIN mods m ON mb.mod_id = m.id
-        JOIN games g ON m.game_id = g.id
-        WHERE mb.user_id = %s
-        ORDER BY mb.created_at DESC
-    """, (current_user.id,))
-    bookmarked_mods = cursor.fetchall()
-    
-    conn.close()
-    return render_template("bookmarks.html", 
-                         bookmarked_games=bookmarked_games, 
-                         bookmarked_mods=bookmarked_mods)
+    return redirect(url_for("account.account"))
 
 @login_required
 def toggle_game_bookmark(game_id):
@@ -1552,21 +1423,15 @@ def register_routes(app):
     app.add_url_rule('/edit/<int:mod_id>', view_func=edit_mod, methods=['GET', 'POST'])
     app.add_url_rule('/mod/<int:mod_id>/like', view_func=toggle_mod_like, methods=['POST'])
     app.add_url_rule('/comment/<int:comment_id>/like', view_func=toggle_comment_like, methods=['POST'])
-    app.add_url_rule('/account', view_func=account)
-    app.add_url_rule('/user/<username>', view_func=user_profile)
     app.add_url_rule('/admin', view_func=admin_panel, methods=['GET'])
     app.add_url_rule('/admin/delete_mod/<int:mod_id>', view_func=delete_mod, methods=['POST'])
     app.add_url_rule('/admin/delete_comment/<int:comment_id>', view_func=delete_comment, methods=['POST'])
     app.add_url_rule('/ban/<int:user_id>', view_func=ban_user, methods=['POST'])
     app.add_url_rule('/logout', view_func=logout)
     app.add_url_rule('/privacy-policy', view_func=privacy_policy)
-    app.add_url_rule('/set_kofi_link', view_func=set_kofi_link, methods=['POST'])
-    app.add_url_rule('/set_patreon_link', view_func=set_patreon_link, methods=['POST'])
-    app.add_url_rule('/set_paypal_link', view_func=set_paypal_link, methods=['POST'])
     app.add_url_rule('/forgot-password', view_func=forgot_password, methods=['GET', 'POST'])
     app.add_url_rule('/reset-password', view_func=reset_password, methods=['GET', 'POST'])
     app.add_url_rule('/change-password', view_func=change_password, methods=['GET', 'POST'])
-    app.add_url_rule('/bookmarks', view_func=bookmarks)
     app.add_url_rule('/bookmark_game/<int:game_id>', view_func=toggle_game_bookmark, methods=['POST'])
     app.add_url_rule('/bookmark_mod/<int:mod_id>', view_func=toggle_mod_bookmark, methods=['POST'])
     app.register_blueprint(verify_bp)

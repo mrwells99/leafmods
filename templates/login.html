@@ -35,7 +35,7 @@
 
         <form id="login-form" class="form1" action="{{ url_for('login') }}" method="POST">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
+          <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account.account')) }}">
 
           <input type="text" name="email" required placeholder="Email or Username">
           <input type="password" name="password" required placeholder="Password">
@@ -80,7 +80,7 @@
         <h2><span class="header-span">Begin</span> to Grow</h2>
         <h3>Register for KushMods</h3>
 
-        <form id="register-form" class="form2" action="{{ url_for('register', next=url_for('account')) }}" method="POST">
+        <form id="register-form" class="form2" action="{{ url_for('register', next=url_for('account.account')) }}" method="POST">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <input type="text" name="username" required placeholder="Create a username">

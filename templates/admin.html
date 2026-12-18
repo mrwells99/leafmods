@@ -20,11 +20,11 @@
       <nav>
         <ul>
           {% if current_user.is_authenticated %}
-          <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+          <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
           {% endif %}
           <li><a href="{{ url_for('upload') }}">Upload</a></li>
           {% if current_user.is_authenticated %}
-          <li><a href="{{ url_for('account') }}">Account</a></li>
+          <li><a href="{{ url_for('account.account') }}">Account</a></li>
           {% else %}
           <li><a href="{{ url_for('login') }}">Login</a></li>
           {% endif %}
@@ -54,7 +54,7 @@
         {% for mod in mods %}
         <tr>
           <td><a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="comment-user-link">{{ mod.title }}</a></td>
-          <td><a href="{{ url_for('user_profile', username=mod.uploader_name) }}" class="comment-user-link">{{ mod.uploader_name }}</a></td>
+          <td><a href="{{ url_for('account.user_profile', username=mod.uploader_name) }}" class="comment-user-link">{{ mod.uploader_name }}</a></td>
           <td>{{ mod.downloads }}</td>
           <td>{{ mod.created_at }}</td>
           <td>
@@ -95,7 +95,7 @@
       <tr><th>User</th><th>Comment</th><th>Mod</th><th>Likes</th><th>Time</th><th>Action</th></tr>
       {% for c in comments %}
       <tr>
-        <td><a href="{{ url_for('user_profile', username=c.username) }}" class="comment-user-link">{{ c.username }}</a></td>
+        <td><a href="{{ url_for('account.user_profile', username=c.username) }}" class="comment-user-link">{{ c.username }}</a></td>
         <td>{{ c.comment }}</td>
         <td><a href="{{ url_for('mod_page', mod_id=c.mod_id) }}" class="comment-user-link">{{ c.mod_title }}</a></td>
         <td>{{ c.likes }}</td>
