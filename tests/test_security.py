@@ -131,3 +131,20 @@ def test_login_redirect_stays_local(client, password, target, expected):
     })
     assert response.status_code == 302
     assert response.location == expected
+
+
+@pytest.mark.parametrize("email", ["tester@example.test", "new@example.test"])
+def test_google_login_rejects_unverified_email(client, app_module, monkeypatch, db, email):
+    google = Mock(authorized=True)
+    google.get.return_value = Mock(ok=True, **{
+        "json.return_value": {"email": email, "verified_email": False},
+    })
+    monkeypatch.setattr(app_module, "google", google)
+    before = db("SELECT id, email, email_verified FROM users ORDER BY id")
+    response = client.get("/google_login")
+    assert response.status_code == 302
+    assert response.location == "/login"
+    with client.session_transaction() as session:
+        assert "_user_id" not in session
+        assert ("danger", "Google has not verified your email address.") in session["_flashes"]
+    assert db("SELECT id, email, email_verified FROM users ORDER BY id") == before

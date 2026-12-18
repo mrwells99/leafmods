@@ -1262,10 +1262,13 @@ def google_login():
         return redirect(url_for("login"))
     data = resp.json()
     email = (data.get("email") or "").lower()
-    email_verified = bool(data.get("verified_email"))
     name_guess = (data.get("given_name") or data.get("name") or email.split("@")[0] or "user")
     if not email:
         flash("Google account has no email.")
+        return redirect(url_for("login"))
+
+    if data.get("verified_email") is not True:
+        flash("Google has not verified your email address.", "danger")
         return redirect(url_for("login"))
 
     conn = get_db_connection()
@@ -1277,7 +1280,7 @@ def google_login():
         pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
         cur.execute(
             "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
-            (username, email, pw_hash, 1 if email_verified else 0),
+            (username, email, pw_hash, 1),
         )
         conn.commit()
         cur.execute("SELECT * FROM users WHERE email=%s", (email,))
@@ -1286,8 +1289,6 @@ def google_login():
 
     login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
     session["user"] = user["username"]
-    if not user.get("email_verified"):
-        flash("Your Google email isn’t verified with Google; some actions may be limited.", "warning")
     return redirect(url_for("account"))
 
 @app.route("/github_login")
