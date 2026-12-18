@@ -140,9 +140,6 @@ CREATE TABLE analytics_events (
     ua_hash BINARY(32),
     ip_hash BINARY(32),
     extra JSON,
-    -- Writers and legacy reports use type/ref_host. The admin blueprint reads these aliases.
-    event_type VARCHAR(64) GENERATED ALWAYS AS (`type`) VIRTUAL,
-    referrer VARCHAR(500) GENERATED ALWAYS AS (ref_host) VIRTUAL,
     INDEX (ts),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (mod_id) REFERENCES mods(id) ON DELETE CASCADE,

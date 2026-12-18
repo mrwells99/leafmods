@@ -53,11 +53,11 @@ def analytics_events():
     if game_id is not None:
         where.append("game_id = %s"); params.append(game_id)
     if event_type is not None:
-        where.append("event_type = %s"); params.append(event_type)
+        where.append("`type` = %s"); params.append(event_type)
 
     sql = (
-        "SELECT ts, event_type, user_id, mod_id, game_id, "
-        "       referrer "
+        "SELECT ts, `type` AS event_type, user_id, mod_id, game_id, "
+        "       ref_host AS referrer "
         "FROM analytics_events"
     )
     if where:
@@ -99,10 +99,10 @@ def analytics_summary():
     sql = f"""
       SELECT
         COUNT(DISTINCT CONCAT(DATE(ts), ':', COALESCE(user_id, CONCAT('ip:', HEX(ip_hash))))) AS dau,
-        SUM(event_type='view')     AS views,
-        SUM(event_type='download') AS downloads,
-        SUM(event_type='signup')   AS signups,
-        SUM(event_type='upload')   AS uploads
+        SUM(`type`='view')     AS views,
+        SUM(`type`='download') AS downloads,
+        SUM(`type`='signup')   AS signups,
+        SUM(`type`='upload')   AS uploads
       FROM analytics_events
       WHERE {where_sql}
     """
@@ -153,8 +153,8 @@ def analytics_timeseries():
     sql = f"""
       SELECT
         DATE(ts) AS day,
-        SUM(event_type='view')     AS views,
-        SUM(event_type='download') AS downloads
+        SUM(`type`='view')     AS views,
+        SUM(`type`='download') AS downloads
       FROM analytics_events
       WHERE {where_sql}
       GROUP BY DATE(ts)
@@ -196,10 +196,10 @@ def analytics_top_mods():
       SELECT
         ae.mod_id,
         m.title,
-        SUM(ae.event_type='view')     AS views,
-        SUM(ae.event_type='download') AS downloads,
-        CASE WHEN SUM(ae.event_type='view')=0 THEN 0
-             ELSE SUM(ae.event_type='download')/SUM(ae.event_type='view')
+        SUM(ae.`type`='view')     AS views,
+        SUM(ae.`type`='download') AS downloads,
+        CASE WHEN SUM(ae.`type`='view')=0 THEN 0
+             ELSE SUM(ae.`type`='download')/SUM(ae.`type`='view')
         END AS ctr
       FROM analytics_events ae
       JOIN mods m ON m.id = ae.mod_id
@@ -235,18 +235,18 @@ def analytics_referrers():
     game_id = _param_int("game_id")
     mod_id  = _param_int("mod_id")
 
-    where, params = ["DATE(ts) BETWEEN %s AND %s", "event_type='download'"], [start, end]
+    where, params = ["DATE(ts) BETWEEN %s AND %s", "`type`='download'"], [start, end]
     if game_id: where.append("COALESCE(game_id,0) = %s"); params.append(game_id)
     if mod_id:  where.append("COALESCE(mod_id,0)  = %s"); params.append(mod_id)
     where_sql = " AND ".join(where)
 
     sql = f"""
       SELECT
-        NULLIF(referrer,'') AS host,
+        NULLIF(ref_host,'') AS host,
         COUNT(*) AS downloads
       FROM analytics_events
       WHERE {where_sql}
-      GROUP BY NULLIF(referrer,'')
+      GROUP BY NULLIF(ref_host,'')
       ORDER BY downloads DESC
       LIMIT 25
     """

@@ -89,11 +89,35 @@ def test_admin_page(admin_client, path):
     assert admin_client.get(path).status_code == 200
 
 
-@pytest.mark.parametrize("report", ["events", "summary", "timeseries", "top-mods", "referrers"])
-def test_admin_analytics_report(admin_client, report):
-    response = admin_client.get(f"/admin/analytics/{report}")
-    assert response.status_code == 200
-    assert response.is_json
+def test_admin_analytics_reports_tracked_events(admin_client, db):
+    columns = {row["Field"] for row in db("SHOW COLUMNS FROM analytics_events")}
+    assert {"type", "ref_host"} <= columns
+    assert columns.isdisjoint({"event_type", "referrer"})
+
+    referrer = "https://example.test/mods"
+    assert admin_client.get("/mod/1").status_code == 200
+    assert admin_client.get("/download/1", headers={
+        **BROWSER_HEADERS, "Referer": referrer,
+    }).status_code == 302
+
+    dates, = db("SELECT DATE(MIN(ts)) AS start, DATE(MAX(ts)) AS end FROM analytics_events")
+
+    def report(path, **params):
+        response = admin_client.get(f"/admin/analytics/{path}", query_string={**dates, **params})
+        assert response.status_code == 200
+        return response.get_json()
+
+    event, = report("events", event_type="download")
+    assert event["event_type"] == "download"
+    assert event["referrer"] == referrer
+    assert event["mod_id"] == 1
+
+    series, = report("timeseries")
+    top_mod, = report("top-mods")
+    assert top_mod["mod_id"] == 1
+    for row in (report("summary"), series, top_mod):
+        assert int(row["views"]) == int(row["downloads"]) == 1
+    assert report("referrers") == [{"host": referrer, "downloads": 1}]
 
 
 def test_register_saves_pending_signup_and_sends_email(client, db, email_mock):
