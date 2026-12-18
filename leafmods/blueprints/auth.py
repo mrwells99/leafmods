@@ -1,3 +1,4 @@
+from leafmods.db import get_db
 from leafmods.extensions import bcrypt, limiter
 from leafmods.models import User
 from leafmods.services import email as email_service, captcha
@@ -20,7 +21,6 @@ bp = Blueprint("auth", __name__)
 @bp.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute", methods=["POST"])
 def login():
-    from db import get_db_connection
 
     next_page = request.form.get("next") or request.args.get("next") or url_for("mods.home")
     if not next_page.startswith("/") or next_page.startswith(("//", "/\\")) or re.search(r"[\x00-\x1f\x7f]", next_page):
@@ -37,14 +37,13 @@ def login():
         password = request.form.get("password") or ""
 
         # auth
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT * FROM users WHERE email = %s OR username = %s",
-            (email_or_username, email_or_username),
-        )
-        user = cursor.fetchone()
-        cursor.close(); conn.close()
+        with get_db() as (_, cursor):
+            cursor.execute(
+                "SELECT * FROM users WHERE email = %s OR username = %s",
+                (email_or_username, email_or_username),
+            )
+            user = cursor.fetchone()
+            cursor.close()
 
         if user and user.get("is_banned"):
             flash("This account has been banned.", "danger")
@@ -68,7 +67,6 @@ def login():
 @bp.route('/register', methods=['GET', 'POST'])
 @limiter.limit("10 per minute", methods=["POST"])
 def register():
-    from db import get_db_connection
     import logging, traceback
     from mysql.connector import IntegrityError
 
@@ -109,53 +107,52 @@ def register():
             flash("Password must be at least 8 chars, include an uppercase, a number, and a symbol.", "danger"); return redirect(url_for("auth.register"))
 
         # ---- DB checks (users + pending)
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        current_app.logger.debug("DB connected")
+        with get_db() as (conn, cursor):
+            current_app.logger.debug("DB connected")
 
-        cursor.execute(
-            "DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()"
-        )
+            cursor.execute(
+                "DELETE FROM pending_registrations WHERE expires_at IS NOT NULL AND expires_at < UTC_TIMESTAMP()"
+            )
 
-        cursor.execute(
-            "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
-            (email, username),
-        )
-        if cursor.fetchone():
-            cursor.close(); conn.close()
-            flash("This email or username is banned and cannot be used.", "danger")
-            return redirect(url_for("auth.register"))
+            cursor.execute(
+                "SELECT 1 FROM users WHERE (email=%s OR username=%s) AND is_banned=1",
+                (email, username),
+            )
+            if cursor.fetchone():
+                cursor.close()
+                flash("This email or username is banned and cannot be used.", "danger")
+                return redirect(url_for("auth.register"))
 
-        cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
-        if cursor.fetchone():
-            cursor.close(); conn.close()
-            flash("Username already taken.", "danger")
-            return redirect(url_for("auth.register"))
-
-        cursor.execute("SELECT 1 FROM users WHERE email=%s", (email,))
-        if cursor.fetchone():
-            cursor.close(); conn.close()
-            flash("Email already registered.", "danger")
-            return redirect(url_for("auth.register"))
-
-        cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
-        pending_by_email = cursor.fetchone()
-
-        cursor.execute("SELECT * FROM pending_registrations WHERE username=%s", (username,))
-        pending_by_username = cursor.fetchone()
-
-        if pending_by_username and (not pending_by_email or pending_by_username["id"] != pending_by_email.get("id")):
-            if pending_by_username["email"].lower() != email:
-                cursor.close(); conn.close()
+            cursor.execute("SELECT 1 FROM users WHERE username=%s", (username,))
+            if cursor.fetchone():
+                cursor.close()
                 flash("Username already taken.", "danger")
                 return redirect(url_for("auth.register"))
 
-        pw_hash = bcrypt.generate_password_hash(password).decode("utf-8")
+            cursor.execute("SELECT 1 FROM users WHERE email=%s", (email,))
+            if cursor.fetchone():
+                cursor.close()
+                flash("Email already registered.", "danger")
+                return redirect(url_for("auth.register"))
 
-        try:
-            if pending_by_email:
-                cursor.execute(
-                    """
+            cursor.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
+            pending_by_email = cursor.fetchone()
+
+            cursor.execute("SELECT * FROM pending_registrations WHERE username=%s", (username,))
+            pending_by_username = cursor.fetchone()
+
+            if pending_by_username and (not pending_by_email or pending_by_username["id"] != pending_by_email.get("id")):
+                if pending_by_username["email"].lower() != email:
+                    cursor.close()
+                    flash("Username already taken.", "danger")
+                    return redirect(url_for("auth.register"))
+
+            pw_hash = bcrypt.generate_password_hash(password).decode("utf-8")
+
+            try:
+                if pending_by_email:
+                    cursor.execute(
+                        """
                     UPDATE pending_registrations
                        SET username=%s,
                            password_hash=%s,
@@ -164,13 +161,13 @@ def register():
                            expires_at=UTC_TIMESTAMP()
                      WHERE id=%s
                     """,
-                    (username, pw_hash, pending_by_email["id"]),
-                )
-                conn.commit()
-                pending_id = pending_by_email["id"]
-            elif pending_by_username:
-                cursor.execute(
-                    """
+                        (username, pw_hash, pending_by_email["id"]),
+                    )
+                    conn.commit()
+                    pending_id = pending_by_email["id"]
+                elif pending_by_username:
+                    cursor.execute(
+                        """
                     UPDATE pending_registrations
                        SET email=%s,
                            password_hash=%s,
@@ -179,46 +176,46 @@ def register():
                            expires_at=UTC_TIMESTAMP()
                      WHERE id=%s
                     """,
-                    (email, pw_hash, pending_by_username["id"]),
-                )
-                conn.commit()
-                pending_id = pending_by_username["id"]
-            else:
-                cursor.execute(
-                    """
+                        (email, pw_hash, pending_by_username["id"]),
+                    )
+                    conn.commit()
+                    pending_id = pending_by_username["id"]
+                else:
+                    cursor.execute(
+                        """
                     INSERT INTO pending_registrations
                         (email, username, password_hash, token_hash, sent_at, expires_at)
                     VALUES
                         (%s,    %s,       %s,            %s,         UTC_TIMESTAMP(), UTC_TIMESTAMP())
                     """,
-                    (email, username, pw_hash, ""),
-                )
-                conn.commit()
-                pending_id = cursor.lastrowid
+                        (email, username, pw_hash, ""),
+                    )
+                    conn.commit()
+                    pending_id = cursor.lastrowid
 
-        except IntegrityError as e:
-            current_app.logger.warning("IntegrityError during pending upsert: %s", e)
-            cursor.execute("SELECT email FROM pending_registrations WHERE username=%s", (username,))
-            row_u = cursor.fetchone()
-            if row_u and row_u["email"].lower() != email:
-                cursor.close(); conn.close()
-                flash("Username already taken.", "danger")
-                return redirect(url_for("auth.register"))
+            except IntegrityError as e:
+                current_app.logger.warning("IntegrityError during pending upsert: %s", e)
+                cursor.execute("SELECT email FROM pending_registrations WHERE username=%s", (username,))
+                row_u = cursor.fetchone()
+                if row_u and row_u["email"].lower() != email:
+                    cursor.close()
+                    flash("Username already taken.", "danger")
+                    return redirect(url_for("auth.register"))
 
-            cursor.execute("SELECT username FROM pending_registrations WHERE email=%s", (email,))
-            row_e = cursor.fetchone()
-            if row_e and row_e["username"].lower() != username.lower():
-                cursor.close(); conn.close()
-                flash("This email is already pending with a different username. Use that username or wait a minute and try again.", "danger")
-                return redirect(url_for("auth.register"))
+                cursor.execute("SELECT username FROM pending_registrations WHERE email=%s", (email,))
+                row_e = cursor.fetchone()
+                if row_e and row_e["username"].lower() != username.lower():
+                    cursor.close()
+                    flash("This email is already pending with a different username. Use that username or wait a minute and try again.", "danger")
+                    return redirect(url_for("auth.register"))
 
-            cursor.execute("SELECT id FROM pending_registrations WHERE email=%s", (email,))
-            row = cursor.fetchone()
-            pending_id = row["id"] if row else None
+                cursor.execute("SELECT id FROM pending_registrations WHERE email=%s", (email,))
+                row = cursor.fetchone()
+                pending_id = row["id"] if row else None
 
-        cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
-        pending_row = cursor.fetchone()
-        cursor.close(); conn.close()
+            cursor.execute("SELECT * FROM pending_registrations WHERE id=%s", (pending_id,))
+            pending_row = cursor.fetchone()
+            cursor.close()
 
         ok = send_verification_email_pending(pending_row)
         if not ok:
@@ -241,7 +238,6 @@ def logout():
 @bp.route('/forgot-password', methods=['GET', 'POST'])
 @limiter.limit("5 per hour")
 def forgot_password():
-    from db import get_db_connection
     """Password reset request - for logged-out users"""
     if request.method == "GET":
         return render_template("forgot_password.html")
@@ -252,45 +248,42 @@ def forgot_password():
         flash("Please enter a valid email address.", "danger")
         return redirect(url_for("auth.forgot_password"))
     
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT id, username, email FROM users WHERE email=%s", (email,))
-    user = cur.fetchone()
-    
-    # Always show success message to prevent email enumeration
-    success_msg = "If that email exists in our system, we've sent you a password reset link."
-    
-    if user:
-        # Generate reset token using your existing function
-        raw_token, token_hash = make_verification_token()
-        expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
-        
-        cur.execute(
-            "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
-            (token_hash, expires, user["id"])
-        )
-        conn.commit()
-        
-        # Send reset email using your existing Mailjet function
-        reset_link = f"{BASE_URL}/reset-password?uid={user['id']}&token={raw_token}"
-        subject = f"Reset your {SITE_NAME} password"
-        html_body = render_template(
-            "emails/reset_password.html",
-            username=user['username'],
-            site_name=SITE_NAME,
-            reset_link=reset_link,
-        )
-        
-        email_service.send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
-        current_app.logger.info(f"Password reset sent to {email}")
-    
-    conn.close()
+    with get_db() as (conn, cur):
+        cur.execute("SELECT id, username, email FROM users WHERE email=%s", (email,))
+        user = cur.fetchone()
+
+        # Always show success message to prevent email enumeration
+        success_msg = "If that email exists in our system, we've sent you a password reset link."
+
+        if user:
+            # Generate reset token using your existing function
+            raw_token, token_hash = make_verification_token()
+            expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
+
+            cur.execute(
+                "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
+                (token_hash, expires, user["id"])
+            )
+            conn.commit()
+
+            # Send reset email using your existing Mailjet function
+            reset_link = f"{BASE_URL}/reset-password?uid={user['id']}&token={raw_token}"
+            subject = f"Reset your {SITE_NAME} password"
+            html_body = render_template(
+                "emails/reset_password.html",
+                username=user['username'],
+                site_name=SITE_NAME,
+                reset_link=reset_link,
+            )
+
+            email_service.send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
+            current_app.logger.info(f"Password reset sent to {email}")
+
     flash(success_msg, "success")
     return redirect(url_for("auth.forgot_password"))
 
 @bp.route('/reset-password', methods=['GET', 'POST'])
 def reset_password():
-    from db import get_db_connection
     """Handle password reset with token"""
     uid = request.args.get("uid", type=int)
     token = request.args.get("token", type=str)
@@ -301,56 +294,48 @@ def reset_password():
     
     # Verify token
     token_hash = hashlib.sha256(token.encode()).hexdigest()
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    
-    cur.execute(
-        "SELECT id, username, email, password_reset_hash, password_reset_expires FROM users WHERE id=%s", 
-        (uid,)
-    )
-    user = cur.fetchone()
-    
-    if not user or not user.get("password_reset_hash"):
-        conn.close()
-        flash("Invalid or expired password reset link.", "danger")
-        return redirect(url_for("auth.login"))
-    
-    if user["password_reset_hash"] != token_hash:
-        conn.close()
-        flash("Invalid password reset token.", "danger")
-        return redirect(url_for("auth.login"))
-    
-    if user.get("password_reset_expires") and dt.datetime.utcnow() > user["password_reset_expires"]:
-        conn.close()
-        flash("Password reset link has expired.", "danger")
-        return redirect(url_for("auth.forgot_password"))
-    
-    if request.method == "GET":
-        conn.close()
-        return render_template("reset_password.html", user=user)
-    
-    # POST: Process password reset
-    new_password = request.form.get("new_password", "")
-    confirm_password = request.form.get("confirm_password", "")
-    
-    if new_password != confirm_password:
-        conn.close()
-        flash("Passwords do not match.", "danger")
-        return render_template("reset_password.html", user=user)
-    
-    if not is_strong_password(new_password):
-        conn.close()
-        flash("Password must be at least 8 chars, include uppercase, number & symbol.", "danger")
-        return render_template("reset_password.html", user=user)
-    
-    # Update password and clear reset token
-    new_hash = bcrypt.generate_password_hash(new_password).decode("utf-8")
-    cur.execute(
-        "UPDATE users SET password_hash=%s, password_reset_hash=NULL, password_reset_expires=NULL WHERE id=%s",
-        (new_hash, uid)
-    )
-    conn.commit()
-    conn.close()
+    with get_db() as (conn, cur):
+
+        cur.execute(
+            "SELECT id, username, email, password_reset_hash, password_reset_expires FROM users WHERE id=%s", 
+            (uid,)
+        )
+        user = cur.fetchone()
+
+        if not user or not user.get("password_reset_hash"):
+            flash("Invalid or expired password reset link.", "danger")
+            return redirect(url_for("auth.login"))
+
+        if user["password_reset_hash"] != token_hash:
+            flash("Invalid password reset token.", "danger")
+            return redirect(url_for("auth.login"))
+
+        if user.get("password_reset_expires") and dt.datetime.utcnow() > user["password_reset_expires"]:
+            flash("Password reset link has expired.", "danger")
+            return redirect(url_for("auth.forgot_password"))
+
+        if request.method == "GET":
+            return render_template("reset_password.html", user=user)
+
+        # POST: Process password reset
+        new_password = request.form.get("new_password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if new_password != confirm_password:
+            flash("Passwords do not match.", "danger")
+            return render_template("reset_password.html", user=user)
+
+        if not is_strong_password(new_password):
+            flash("Password must be at least 8 chars, include uppercase, number & symbol.", "danger")
+            return render_template("reset_password.html", user=user)
+
+        # Update password and clear reset token
+        new_hash = bcrypt.generate_password_hash(new_password).decode("utf-8")
+        cur.execute(
+            "UPDATE users SET password_hash=%s, password_reset_hash=NULL, password_reset_expires=NULL WHERE id=%s",
+            (new_hash, uid)
+        )
+        conn.commit()
     
     flash("Your password has been reset successfully! You can now log in.", "success")
     return redirect(url_for("auth.login"))
@@ -358,7 +343,6 @@ def reset_password():
 @bp.route('/change-password', methods=['GET', 'POST'])
 @login_required
 def change_password():
-    from db import get_db_connection
     """Send password reset email to logged-in user (same secure flow)"""
     if request.method == "GET":
         return render_template("change_password_request.html")
@@ -367,17 +351,15 @@ def change_password():
     raw_token, token_hash = make_verification_token()
     expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
     
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT email, username FROM users WHERE id=%s", (current_user.id,))
-    user = cur.fetchone()
-    
-    cur.execute(
-        "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
-        (token_hash, expires, current_user.id)
-    )
-    conn.commit()
-    conn.close()
+    with get_db() as (conn, cur):
+        cur.execute("SELECT email, username FROM users WHERE id=%s", (current_user.id,))
+        user = cur.fetchone()
+
+        cur.execute(
+            "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
+            (token_hash, expires, current_user.id)
+        )
+        conn.commit()
     
     # Send email
     reset_link = f"{BASE_URL}/reset-password?uid={current_user.id}&token={raw_token}"

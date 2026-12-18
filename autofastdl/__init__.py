@@ -1,6 +1,6 @@
+from leafmods.db import get_db
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
-from db import get_db_connection
 from .games import APPID_BY_KEY
 
 bp = Blueprint("autofastdl", __name__)
@@ -8,16 +8,14 @@ bp = Blueprint("autofastdl", __name__)
 @bp.get("/autofastdl")
 @login_required
 def dashboard():
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("""
+    with get_db() as (_, cur):
+        cur.execute("""
       SELECT id, name, game_key, appid, workshop_item_id, created_at
       FROM fastdl_projects
       WHERE user_id = %s
       ORDER BY created_at DESC
     """, (current_user.id,))
-    projects = cur.fetchall()
-    cur.close(); conn.close()
+        projects = cur.fetchall()
     return render_template("autofastdl.html", projects=projects)
 
 @bp.post("/autofastdl")
@@ -33,15 +31,13 @@ def create_project():
 
     appid = APPID_BY_KEY[game_key]
 
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("""
+    with get_db() as (conn, cur):
+        cur.execute("""
       INSERT INTO fastdl_projects (user_id, name, game_key, appid, workshop_item_id)
       VALUES (%s, %s, %s, %s, %s)
     """, (current_user.id, name, game_key, appid, item_id))
-    conn.commit()
-    project_id = cur.lastrowid
-    cur.close(); conn.close()
+        conn.commit()
+        project_id = cur.lastrowid
 
     flash("Project created. Ready to build.", "success")
     return redirect(url_for("autofastdl.view_project", project_id=project_id))
@@ -49,14 +45,12 @@ def create_project():
 @bp.get("/autofastdl/<int:project_id>")
 @login_required
 def view_project(project_id: int):
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("""
+    with get_db() as (_, cur):
+        cur.execute("""
       SELECT id, user_id, name, game_key, appid, workshop_item_id, created_at
       FROM fastdl_projects WHERE id=%s LIMIT 1
     """, (project_id,))
-    proj = cur.fetchone()
-    cur.close(); conn.close()
+        proj = cur.fetchone()
 
     if not proj or proj["user_id"] != current_user.id:
         abort(404)
@@ -76,14 +70,12 @@ def build_project(project_id: int):
     from pathlib import Path
     
     # Validate ownership
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("""
+    with get_db() as (_, cur):
+        cur.execute("""
         SELECT user_id, name, appid, workshop_item_id 
         FROM fastdl_projects WHERE id=%s
     """, (project_id,))
-    proj = cur.fetchone()
-    cur.close(); conn.close()
+        proj = cur.fetchone()
     
     if not proj or proj["user_id"] != current_user.id:
         abort(404)

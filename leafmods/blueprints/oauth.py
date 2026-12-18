@@ -1,3 +1,4 @@
+from leafmods.db import get_db
 from leafmods.extensions import bcrypt
 from leafmods.models import User
 from leafmods.utils import slugify, ensure_unique_username
@@ -15,7 +16,6 @@ bp = Blueprint("oauth", __name__)
 
 @bp.route('/google_login')
 def google_login():
-    from db import get_db_connection
     if not google.authorized:
         flash("Google auth failed.")
         return redirect(url_for("auth.login"))
@@ -34,21 +34,19 @@ def google_login():
         flash("Google has not verified your email address.", "danger")
         return redirect(url_for("auth.login"))
 
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT * FROM users WHERE email=%s", (email,))
-    user = cur.fetchone()
-    if not user:
-        username = ensure_unique_username(slugify(name_guess) or "user")
-        pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
-        cur.execute(
-            "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
-            (username, email, pw_hash, 1),
-        )
-        conn.commit()
+    with get_db() as (conn, cur):
         cur.execute("SELECT * FROM users WHERE email=%s", (email,))
         user = cur.fetchone()
-    conn.close()
+        if not user:
+            username = ensure_unique_username(slugify(name_guess) or "user")
+            pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
+            cur.execute(
+                "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
+                (username, email, pw_hash, 1),
+            )
+            conn.commit()
+            cur.execute("SELECT * FROM users WHERE email=%s", (email,))
+            user = cur.fetchone()
 
     login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
     session["user"] = user["username"]
@@ -56,7 +54,6 @@ def google_login():
 
 @bp.route('/github_login')
 def github_login():
-    from db import get_db_connection
     if not github.authorized:
         flash("GitHub auth failed.")
         return redirect(url_for("auth.login"))
@@ -77,21 +74,19 @@ def github_login():
     gh = user_resp.json() if user_resp.ok else {}
     name_guess = gh.get("name") or gh.get("login") or email.split("@")[0]
 
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT * FROM users WHERE email=%s", (email,))
-    user = cur.fetchone()
-    if not user:
-        username = ensure_unique_username(slugify(name_guess) or "user")
-        pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
-        cur.execute(
-            "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
-            (username, email, pw_hash, 1),
-        )
-        conn.commit()
+    with get_db() as (conn, cur):
         cur.execute("SELECT * FROM users WHERE email=%s", (email,))
         user = cur.fetchone()
-    conn.close()
+        if not user:
+            username = ensure_unique_username(slugify(name_guess) or "user")
+            pw_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(16)).decode("utf-8")
+            cur.execute(
+                "INSERT INTO users (username,email,password_hash,email_verified) VALUES (%s,%s,%s,%s)",
+                (username, email, pw_hash, 1),
+            )
+            conn.commit()
+            cur.execute("SELECT * FROM users WHERE email=%s", (email,))
+            user = cur.fetchone()
 
     login_user(User(user["id"], user["username"], user["email"], user.get("is_admin", 0)))
     session["user"] = user["username"]

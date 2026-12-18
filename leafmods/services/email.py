@@ -1,3 +1,4 @@
+from leafmods.db import get_db
 import requests
 import os
 import hashlib
@@ -82,23 +83,20 @@ def verification_link_pending(pending_id: int, raw_token: str):
     return f"{BASE_URL}/verify-pending?pid={pending_id}&token={raw_token}"
 
 def send_verification_email_pending(pending_row) -> bool:
-    from db import get_db_connection
     raw, hashed = make_verification_token()
     now = dt.datetime.utcnow()
     expires = now + dt.timedelta(hours=24)
 
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute(
-        """
+    with get_db() as (conn, cur):
+        cur.execute(
+            """
         UPDATE pending_registrations
         SET token_hash=%s, sent_at=%s, expires_at=%s
         WHERE id=%s
         """,
-        (hashed, now, expires, pending_row["id"]),
-    )
-    conn.commit()
-    conn.close()
+            (hashed, now, expires, pending_row["id"]),
+        )
+        conn.commit()
 
     link = verification_link_pending(pending_row["id"], raw)
     subject = f"Verify your {SITE_NAME} email"

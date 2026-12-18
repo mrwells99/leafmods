@@ -1,3 +1,4 @@
+from leafmods.db import get_db
 from leafmods.extensions import limiter
 from leafmods.models import User
 from leafmods.services import email
@@ -46,38 +47,32 @@ def verify_sent():
 @bp.route("/resend-pending", methods=["POST"])
 @limiter.limit("3 per hour")
 def resend_pending():
-    from db import get_db_connection
     email = (request.form.get("email") or "").strip().lower()
     if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
         flash("Enter a valid email.", "danger")
         return redirect(url_for("verify.verify_sent"))
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    # cleanup expired first
-    cur.execute("DELETE FROM pending_registrations WHERE expires_at < UTC_TIMESTAMP()")
+    with get_db() as (_, cur):
+        # cleanup expired first
+        cur.execute("DELETE FROM pending_registrations WHERE expires_at < UTC_TIMESTAMP()")
 
-    cur.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
-    pending = cur.fetchone()
-    if not pending:
-        conn.close()
-        flash("No pending signup found for that email. Register again.", "warning")
-        return redirect(url_for("auth.register"))
+        cur.execute("SELECT * FROM pending_registrations WHERE email=%s", (email,))
+        pending = cur.fetchone()
+        if not pending:
+            flash("No pending signup found for that email. Register again.", "warning")
+            return redirect(url_for("auth.register"))
 
-    # simple per-email throttle: require 5 minutes between sends
-    last_sent = pending.get("sent_at")
-    if last_sent and (dt.datetime.utcnow() - last_sent).total_seconds() < 300:
-        conn.close()
-        flash("Please wait a few minutes before requesting another email.")
-        return redirect(url_for("verify.verify_sent", email=email))
+        # simple per-email throttle: require 5 minutes between sends
+        last_sent = pending.get("sent_at")
+        if last_sent and (dt.datetime.utcnow() - last_sent).total_seconds() < 300:
+            flash("Please wait a few minutes before requesting another email.")
+            return redirect(url_for("verify.verify_sent", email=email))
 
-    conn.close()
     send_verification_email_pending(pending)
     flash("Verification email sent.")
     return redirect(url_for("verify.verify_sent", email=email))
 
 @bp.route("/verify-pending")
 def verify_pending():
-    from db import get_db_connection
     pid = request.args.get("pid", type=int)
     raw = request.args.get("token", type=str)
     if not pid or not raw:
@@ -85,61 +80,51 @@ def verify_pending():
         return redirect(url_for("auth.login"))
 
     token_hash = hashlib.sha256(raw.encode()).hexdigest()
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT * FROM pending_registrations WHERE id=%s", (pid,))
-    pending = cur.fetchone()
-    if not pending or not pending.get("token_hash"):
-        conn.close()
-        flash("Invalid or already used verification link.")
-        return redirect(url_for("auth.login"))
+    with get_db() as (conn, cur):
+        cur.execute("SELECT * FROM pending_registrations WHERE id=%s", (pid,))
+        pending = cur.fetchone()
+        if not pending or not pending.get("token_hash"):
+            flash("Invalid or already used verification link.")
+            return redirect(url_for("auth.login"))
 
-    if pending["token_hash"] != token_hash:
-        conn.close()
-        flash("Invalid verification token.")
-        return redirect(url_for("auth.login"))
+        if pending["token_hash"] != token_hash:
+            flash("Invalid verification token.")
+            return redirect(url_for("auth.login"))
 
-    if pending.get("expires_at") and dt.datetime.utcnow() > pending["expires_at"]:
-        conn.close()
-        flash("Verification link has expired. Please resend a new one.")
-        return redirect(url_for("verify.verify_sent", email=pending["email"]))
+        if pending.get("expires_at") and dt.datetime.utcnow() > pending["expires_at"]:
+            flash("Verification link has expired. Please resend a new one.")
+            return redirect(url_for("verify.verify_sent", email=pending["email"]))
 
-    # create the real user now
-    # if username got taken since pending, pick a variant
-    username = pending["username"]
-    cur.execute("SELECT 1 FROM users WHERE username=%s", (username,))
-    if cur.fetchone():
-        username = ensure_unique_username(username)
+        # create the real user now
+        # if username got taken since pending, pick a variant
+        username = pending["username"]
+        cur.execute("SELECT 1 FROM users WHERE username=%s", (username,))
+        if cur.fetchone():
+            username = ensure_unique_username(username)
 
-    cur.execute("SELECT 1 FROM users WHERE email=%s", (pending["email"],))
-    if cur.fetchone():
-        # user got created in the meantime; treat as success and just log them in
-        cur.execute("DELETE FROM pending_registrations WHERE id=%s", (pid,))
-        conn.commit()
-        cur.execute("SELECT * FROM users WHERE email=%s", (pending["email"],))
-        row = cur.fetchone()
-        conn.close()
-        login_user(User(row["id"], row["username"], row["email"], row.get("is_admin", 0)))
-        session["user"] = row["username"]
-        flash("Your email is verified! You’re good to go.")
-        return redirect(url_for("account.account"))
-
-    cur.execute(
-        """
+        cur.execute("SELECT 1 FROM users WHERE email=%s", (pending["email"],))
+        if cur.fetchone():
+            # user got created in the meantime; treat as success and just log them in
+            cur.execute("DELETE FROM pending_registrations WHERE id=%s", (pid,))
+            conn.commit()
+            cur.execute("SELECT * FROM users WHERE email=%s", (pending["email"],))
+            row = cur.fetchone()
+        else:
+            cur.execute(
+            """
         INSERT INTO users (username, email, password_hash, email_verified)
         VALUES (%s,%s,%s,1)
         """,
-        (username, pending["email"], pending["password_hash"]),
-    )
+                (username, pending["email"], pending["password_hash"]),
+            )
 
-    conn.commit()
-    user_id = cur.lastrowid
-    # consume pending
-    cur.execute("DELETE FROM pending_registrations WHERE id=%s", (pid,))
-    conn.commit()
-    cur.execute("SELECT id, username, email, is_admin FROM users WHERE id=%s", (user_id,))
-    row = cur.fetchone()
-    conn.close()
+            conn.commit()
+            user_id = cur.lastrowid
+            # consume pending
+            cur.execute("DELETE FROM pending_registrations WHERE id=%s", (pid,))
+            conn.commit()
+            cur.execute("SELECT id, username, email, is_admin FROM users WHERE id=%s", (user_id,))
+            row = cur.fetchone()
 
     login_user(User(row["id"], row["username"], row["email"], row.get("is_admin", 0)))
     session["user"] = row["username"]
@@ -150,54 +135,48 @@ def verify_pending():
 @limiter.limit("3 per hour")
 @login_required
 def resend_verification():
-    from db import get_db_connection
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT * FROM users WHERE id=%s", (current_user.id,))
-    user = cur.fetchone()
-    if user["email_verified"]:
-        conn.close()
-        flash("Already verified.")
-        return redirect(url_for("account.account"))
+    with get_db() as (conn, cur):
+        cur.execute("SELECT * FROM users WHERE id=%s", (current_user.id,))
+        user = cur.fetchone()
+        if user["email_verified"]:
+            flash("Already verified.")
+            return redirect(url_for("account.account"))
 
-    # throttle per-user 5 minutes
-    cur.execute("SELECT last_verification_resent_at FROM users WHERE id=%s", (current_user.id,))
-    last = cur.fetchone()["last_verification_resent_at"]
-    if last and (dt.datetime.utcnow() - last).total_seconds() < 300:
-        conn.close()
-        flash("Please wait a few minutes before requesting another email.")
-        return redirect(url_for("account.account"))
+        # throttle per-user 5 minutes
+        cur.execute("SELECT last_verification_resent_at FROM users WHERE id=%s", (current_user.id,))
+        last = cur.fetchone()["last_verification_resent_at"]
+        if last and (dt.datetime.utcnow() - last).total_seconds() < 300:
+            flash("Please wait a few minutes before requesting another email.")
+            return redirect(url_for("account.account"))
 
-    # generate token on users table (legacy scheme)
-    raw, hashed = make_verification_token()
-    now = dt.datetime.utcnow()
-    expires = now + dt.timedelta(hours=24)
-    cur.execute(
-        """
+        # generate token on users table (legacy scheme)
+        raw, hashed = make_verification_token()
+        now = dt.datetime.utcnow()
+        expires = now + dt.timedelta(hours=24)
+        cur.execute(
+            """
         UPDATE users
         SET email_verification_hash=%s,email_verification_sent_at=%s,
             email_verification_expires_at=%s,last_verification_resent_at=%s
         WHERE id=%s
         """,
-        (hashed, now, expires, now, current_user.id),
-    )
-    conn.commit()
-    link = f"{BASE_URL}/verify?uid={current_user.id}&token={raw}"
-    subject = f"Verify your {SITE_NAME} email"
-    html = render_template(
-        "emails/verify.html",
-        username=user['username'],
-        site_name=SITE_NAME,
-        link=link,
-    )
-    email.send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
-    conn.close()
+            (hashed, now, expires, now, current_user.id),
+        )
+        conn.commit()
+        link = f"{BASE_URL}/verify?uid={current_user.id}&token={raw}"
+        subject = f"Verify your {SITE_NAME} email"
+        html = render_template(
+            "emails/verify.html",
+            username=user['username'],
+            site_name=SITE_NAME,
+            link=link,
+        )
+        email.send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
     flash("Verification email sent.")
     return redirect(url_for("account.account"))
 
 @bp.route("/verify")
 def verify_legacy_user_flow():
-    from db import get_db_connection
     uid = request.args.get("uid", type=int)
     raw = request.args.get("token", type=str)
     if not uid or not raw:
@@ -205,30 +184,26 @@ def verify_legacy_user_flow():
         return redirect(url_for("auth.login"))
 
     token_hash = hashlib.sha256(raw.encode()).hexdigest()
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute(
-        "SELECT id,email_verified,email_verification_hash,email_verification_expires_at FROM users WHERE id=%s",
-        (uid,),
-    )
-    user = cur.fetchone()
-    if not user or not user["email_verification_hash"]:
-        conn.close()
-        flash("Invalid or already used verification link.")
-        return redirect(url_for("auth.login"))
+    with get_db() as (conn, cur):
+        cur.execute(
+            "SELECT id,email_verified,email_verification_hash,email_verification_expires_at FROM users WHERE id=%s",
+            (uid,),
+        )
+        user = cur.fetchone()
+        if not user or not user["email_verification_hash"]:
+            flash("Invalid or already used verification link.")
+            return redirect(url_for("auth.login"))
 
-    if user["email_verification_hash"] != token_hash:
-        conn.close()
-        flash("Invalid verification token.")
-        return redirect(url_for("auth.login"))
+        if user["email_verification_hash"] != token_hash:
+            flash("Invalid verification token.")
+            return redirect(url_for("auth.login"))
 
-    if user["email_verification_expires_at"] and dt.datetime.utcnow() > user["email_verification_expires_at"]:
-        conn.close()
-        flash("Verification link has expired. Please resend a new one.")
-        return redirect(url_for("account.account"))
+        if user["email_verification_expires_at"] and dt.datetime.utcnow() > user["email_verification_expires_at"]:
+            flash("Verification link has expired. Please resend a new one.")
+            return redirect(url_for("account.account"))
 
-    cur.execute(
-        """
+        cur.execute(
+            """
         UPDATE users
         SET email_verified=1,
             email_verification_hash=NULL,
@@ -236,9 +211,8 @@ def verify_legacy_user_flow():
             email_verification_expires_at=NULL
         WHERE id=%s
         """,
-        (uid,),
-    )
-    conn.commit()
-    conn.close()
+            (uid,),
+        )
+        conn.commit()
     flash("Your email is verified! You’re good to go.")
     return redirect(url_for("account.account"))

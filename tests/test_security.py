@@ -205,7 +205,7 @@ def test_login_accepts_csrf_token_from_form(client, app_module, monkeypatch, pas
 
 
 def test_search_hides_internal_errors(client, monkeypatch, caplog):
-    import db
+    from leafmods import db
 
     monkeypatch.setattr(db, "get_db_connection", Mock(side_effect=RuntimeError("internal database detail")))
     response = client.get("/search?q=mod")

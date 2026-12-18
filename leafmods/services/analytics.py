@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, os, re
 from datetime import datetime
 from flask import request, current_app
-from db import get_db_connection
+from leafmods.db import get_db
 
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
 if os.getenv("APP_ENV", "production").lower() == "production" and SALT in (b"", b"CHANGE_ME_SALT"):
@@ -43,7 +43,7 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
             json.dumps(extra or {}),
         )
 
-        with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
+        with get_db() as (cn, cur):
             cur.execute(
                 """
                 INSERT INTO analytics_events

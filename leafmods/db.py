@@ -24,4 +24,9 @@ def get_db():
     """Yield a connection and dictionary cursor, leaving commits to the caller."""
     with closing(get_db_connection()) as conn:
         with closing(conn.cursor(dictionary=True)) as cursor:
-            yield conn, cursor
+            try:
+                yield conn, cursor
+            finally:
+                # A fetchone() can leave rows unread on an unbuffered cursor.
+                if conn.unread_result:
+                    conn.consume_results()

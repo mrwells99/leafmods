@@ -1,5 +1,6 @@
 # admin/analytics_bp.py
 from __future__ import annotations
+from leafmods.db import get_db
 from flask import Blueprint, jsonify, request, render_template, abort
 from flask_login import login_required, current_user
 
@@ -24,12 +25,9 @@ def _admin_only():
 @login_required
 def admin_analytics_page():
     _admin_only()
-    from db import get_db_connection
-    with get_db_connection() as cn:
-        cur = cn.cursor(dictionary=True)
+    with get_db() as (_, cur):
         cur.execute("SELECT id, name FROM games ORDER BY name")
         games = cur.fetchall()
-        cur.close()
     return render_template("admin_analytics.html", games=games)
 
 # ---------- JSON: RAW EVENTS ----------
@@ -37,7 +35,6 @@ def admin_analytics_page():
 @login_required
 def analytics_events():
     _admin_only()
-    from db import get_db_connection
 
     uploader_id = _param_int("uploader_id")
     mod_id      = _param_int("mod_id")
@@ -65,11 +62,9 @@ def analytics_events():
     sql += " ORDER BY ts DESC LIMIT %s"
     params.append(limit)
 
-    with get_db_connection() as cn:
-        cur = cn.cursor(dictionary=True)
+    with get_db() as (_, cur):
         cur.execute(sql, params)
         rows = cur.fetchall()
-        cur.close()
     return jsonify(rows)
 
 # ---------- JSON: SUMMARY ----------
@@ -77,7 +72,6 @@ def analytics_events():
 @login_required
 def analytics_summary():
     _admin_only()
-    from db import get_db_connection
     from datetime import date, timedelta
 
     s = request.args.get("start")
@@ -107,11 +101,9 @@ def analytics_summary():
       WHERE {where_sql}
     """
 
-    with get_db_connection() as cn:
-        cur = cn.cursor(dictionary=True)
+    with get_db() as (_, cur):
         cur.execute(sql, params)
         row = cur.fetchone() or {}
-        cur.close()
 
     v = int(row.get("views") or 0)
     dl = int(row.get("downloads") or 0)
@@ -131,7 +123,6 @@ def analytics_summary():
 @login_required
 def analytics_timeseries():
     _admin_only()
-    from db import get_db_connection
     from datetime import date, timedelta
 
     s = request.args.get("start")
@@ -161,11 +152,9 @@ def analytics_timeseries():
       ORDER BY day
     """
 
-    with get_db_connection() as cn:
-        cur = cn.cursor(dictionary=True)
+    with get_db() as (_, cur):
         cur.execute(sql, params)
         rows = cur.fetchall()
-        cur.close()
     return jsonify(rows)
 
 # ---------- JSON: TOP MODS ----------
@@ -173,7 +162,6 @@ def analytics_timeseries():
 @login_required
 def analytics_top_mods():
     _admin_only()
-    from db import get_db_connection
     from datetime import date, timedelta
 
     s = request.args.get("start")
@@ -209,11 +197,9 @@ def analytics_top_mods():
       LIMIT 25
     """
 
-    with get_db_connection() as cn:
-        cur = cn.cursor(dictionary=True)
+    with get_db() as (_, cur):
         cur.execute(sql, params)
         rows = cur.fetchall()
-        cur.close()
     return jsonify(rows)
 
 # ---------- JSON: REFERRERS ----------
@@ -221,7 +207,6 @@ def analytics_top_mods():
 @login_required
 def analytics_referrers():
     _admin_only()
-    from db import get_db_connection
     from datetime import date, timedelta
 
     s = request.args.get("start")
@@ -251,9 +236,7 @@ def analytics_referrers():
       LIMIT 25
     """
 
-    with get_db_connection() as cn:
-        cur = cn.cursor(dictionary=True)
+    with get_db() as (_, cur):
         cur.execute(sql, params)
         rows = cur.fetchall()
-        cur.close()
     return jsonify(rows)

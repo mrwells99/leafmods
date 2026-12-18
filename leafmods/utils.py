@@ -1,3 +1,4 @@
+from leafmods.db import get_db
 from flask import request, abort
 from flask_login import current_user
 import re
@@ -57,19 +58,16 @@ def mask_email(email):
         return email
 
 def ensure_unique_username(base):
-    from db import get_db_connection
     base = re.sub(r"[^a-zA-Z0-9_]", "_", base)[:24] or "user"
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    candidate = base
-    i = 0
-    while True:
-        cursor.execute("SELECT 1 FROM users WHERE username=%s", (candidate,))
-        if not cursor.fetchone():
-            conn.close()
-            return candidate
-        i += 1
-        candidate = f"{base}_{i}"
+    with get_db() as (_, cursor):
+        candidate = base
+        i = 0
+        while True:
+            cursor.execute("SELECT 1 FROM users WHERE username=%s", (candidate,))
+            if not cursor.fetchone():
+                return candidate
+            i += 1
+            candidate = f"{base}_{i}"
 
 def admin_required(func):
     from functools import wraps
