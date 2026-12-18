@@ -1661,8 +1661,16 @@ BANNED_COMMENT_PATTERNS = (
     "http://", "https://", ".onion", ".ru", "t.me/", "bit.ly",
     "<script", "</script", "onerror=", "onload=", "document.cookie", "alert(", "eval(", "fetch(", "window.location"
 )
+# Stems catch every variant ("nigga", "faggot", "retarded"), so they only need
+# a boundary in front. Everything else must match as a whole word, so innocent
+# words that merely contain one ("document", "analysis", "raccoon") pass.
+BANNED_STEMS = ("nigg", "fagg", "sandnigg", "retard", "autist", "porn")
 BANNED_WORDS_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(word) for word in BANNED_KEYWORDS) + r")\b",
+    r"\b(?:"
+    + "|".join(re.escape(stem) for stem in BANNED_STEMS)
+    + r")|\b(?:"
+    + "|".join(re.escape(word) for word in BANNED_KEYWORDS if word not in BANNED_STEMS)
+    + r")\b",
     re.IGNORECASE,
 )
 MIN_COMMENT_LENGTH = 5

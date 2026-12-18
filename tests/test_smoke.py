@@ -305,7 +305,18 @@ def test_comment_allows_ordinary_words(logged_in_client):
     assert response.status_code == 201
 
 
-@pytest.mark.parametrize("comment", ["This is PORN!", "Visit xhttps://example.test", "Go to x.t.me/channel"])
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "This is PORN!",
+        "Visit xhttps://example.test",
+        "Go to x.t.me/channel",
+        # Slur stems must still catch longer variants after the word-boundary change.
+        "you are a nigga lol",
+        "stop being a faggot",
+        "that is so retarded",
+    ],
+)
 def test_comment_rejection_uses_generic_message(logged_in_client, comment):
     response = logged_in_client.post(
         "/mod/1/comment", data={"comment": comment}, headers=JSON_HEADERS,
