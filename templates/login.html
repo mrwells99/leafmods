@@ -34,6 +34,7 @@
         {% endif %}
 
         <form id="login-form" class="form1" action="{{ url_for('login') }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="next" value="{{ request.args.get('next', url_for('account')) }}">
 
           <input type="text" name="email" required placeholder="Email or Username">
@@ -80,7 +81,6 @@
         <h3>Register for KushMods</h3>
 
         <form id="register-form" class="form2" action="{{ url_for('register', next=url_for('account')) }}" method="POST">
-          <!-- You exempted the route; CSRF hidden is fine to keep -->
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <input type="text" name="username" required placeholder="Create a username">

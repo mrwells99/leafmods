@@ -830,7 +830,6 @@ def game_images(filename):
     return send_from_directory(os.path.join(app.static_folder, "img/games"), filename)
 
 @app.route("/login", methods=["GET", "POST"])
-@csrf.exempt
 @limiter.limit("10 per minute", methods=["POST"])
 def login():
     from db import get_db_connection
@@ -879,7 +878,6 @@ def login():
     return render_template("login.html", error=error)
 
 @app.route("/register", methods=["GET", "POST"])
-@csrf.exempt
 @limiter.limit("10 per minute", methods=["POST"])
 def register():
     from db import get_db_connection
@@ -1047,7 +1045,6 @@ def register():
 
 @verify_bp.route("/resend-pending", methods=["POST"])
 @limiter.limit("3 per hour")
-@csrf.exempt
 def resend_pending():
     from db import get_db_connection
     email = (request.form.get("email") or "").strip().lower()
@@ -2085,7 +2082,6 @@ app.register_blueprint(verify_bp)
 
 @app.route("/forgot-password", methods=["GET", "POST"])
 @limiter.limit("5 per hour")
-@csrf.exempt
 def forgot_password():
     from db import get_db_connection
     """Password reset request - for logged-out users"""
@@ -2141,7 +2137,6 @@ def forgot_password():
     return redirect(url_for("forgot_password"))
 
 @app.route("/reset-password", methods=["GET", "POST"])
-@csrf.exempt
 def reset_password():
     from db import get_db_connection
     """Handle password reset with token"""

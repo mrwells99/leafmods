@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import sys
 import subprocess
 from io import BytesIO
@@ -177,3 +178,26 @@ def test_production_secrets_on_fresh_import(variable, value):
     else:
         assert result.returncode != 0
         assert f"RuntimeError: Set {variable}" in result.stderr
+
+
+@pytest.mark.parametrize("path", ["/login", "/register", "/forgot-password", "/reset-password", "/resend-pending"])
+def test_auth_post_requires_csrf(client, app_module, monkeypatch, path):
+    monkeypatch.setitem(app_module.app.config, "WTF_CSRF_ENABLED", True)
+    response = client.post(path)
+    assert response.status_code == 303
+    with client.session_transaction() as session:
+        assert ("danger", "Security check failed (CSRF). Refresh and try again.") in session["_flashes"]
+
+
+def test_login_accepts_csrf_token_from_form(client, app_module, monkeypatch, password):
+    monkeypatch.setitem(app_module.app.config, "WTF_CSRF_ENABLED", True)
+    page = client.get("/login")
+    login_form = page.text.split('id="login-form"', 1)[1].split("</form>", 1)[0]
+    token = re.search(r'name="csrf_token" value="([^"]+)"', login_form)
+    assert token
+    response = client.post("/login", data={
+        "email": "tester", "password": password, "csrf_token": token.group(1),
+    })
+    assert response.status_code == 302
+    with client.session_transaction() as session:
+        assert session["_user_id"] == "1"
