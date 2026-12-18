@@ -184,17 +184,12 @@ def resend_verification():
     conn.commit()
     link = f"{BASE_URL}/verify?uid={current_user.id}&token={raw}"
     subject = f"Verify your {SITE_NAME} email"
-    html = f"""
-    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
-      <h2>Verify your email</h2>
-      <p>Hi {user['username']}, click the button below to verify your address for {SITE_NAME}.</p>
-      <p><a href="{link}" style="background:#10b981;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Verify email</a></p>
-      <p>If the button doesn’t work, paste this URL into your browser:</p>
-      <code>{link}</code>
-      <p>This link expires in 24 hours.</p>
-      <hr><small>Replies go to Admin@leafmods.com</small>
-    </div>
-    """
+    html = render_template(
+        "emails/verify.html",
+        username=user['username'],
+        site_name=SITE_NAME,
+        link=link,
+    )
     email.send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
     conn.close()
     flash("Verification email sent.")

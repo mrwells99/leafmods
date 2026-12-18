@@ -3,7 +3,7 @@ import os
 import hashlib
 import secrets
 import datetime as dt
-from flask import current_app
+from flask import current_app, render_template
 
 
 SMTP_HOST = os.getenv("SMTP_HOST")
@@ -102,17 +102,12 @@ def send_verification_email_pending(pending_row) -> bool:
 
     link = verification_link_pending(pending_row["id"], raw)
     subject = f"Verify your {SITE_NAME} email"
-    html = f"""
-    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
-      <h2>Verify your email</h2>
-      <p>Hi {pending_row['username']}, click the button below to verify your address for {SITE_NAME}.</p>
-      <p><a href="{link}" style="background:#10b981;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Verify email</a></p>
-      <p>If the button doesn’t work, paste this URL into your browser:</p>
-      <code>{link}</code>
-      <p>This link expires in 24 hours.</p>
-      <hr><small>Replies go to Admin@leafmods.com</small>
-    </div>
-    """
+    html = render_template(
+        "emails/verify_pending.html",
+        username=pending_row['username'],
+        site_name=SITE_NAME,
+        link=link,
+    )
     ok = send_email(pending_row["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
     if not ok:
         current_app.logger.warning("Verification email queued but SMTP send failed. User may need to use Resend.")

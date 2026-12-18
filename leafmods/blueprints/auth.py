@@ -274,18 +274,12 @@ def forgot_password():
         # Send reset email using your existing Mailjet function
         reset_link = f"{BASE_URL}/reset-password?uid={user['id']}&token={raw_token}"
         subject = f"Reset your {SITE_NAME} password"
-        html_body = f"""
-        <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
-            <h2>Reset your password</h2>
-            <p>Hi {user['username']},</p>
-            <p>You requested a password reset for your {SITE_NAME} account. Click the button below:</p>
-            <p><a href="{reset_link}" style="background:#dc2626;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block;">Reset Password</a></p>
-            <p>Or copy this link: <code>{reset_link}</code></p>
-            <p><strong>This link expires in 2 hours.</strong></p>
-            <p>If you didn't request this, ignore this email.</p>
-            <hr><small>Replies go to Admin@leafmods.com</small>
-        </div>
-        """
+        html_body = render_template(
+            "emails/reset_password.html",
+            username=user['username'],
+            site_name=SITE_NAME,
+            reset_link=reset_link,
+        )
         
         email_service.send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
         current_app.logger.info(f"Password reset sent to {email}")
@@ -388,17 +382,11 @@ def change_password():
     # Send email
     reset_link = f"{BASE_URL}/reset-password?uid={current_user.id}&token={raw_token}"
     subject = f"Change your {SITE_NAME} password"
-    html_body = f"""
-    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
-        <h2>Change your password</h2>
-        <p>Hi {user['username']},</p>
-        <p>You requested to change your password. Click below:</p>
-        <p><a href="{reset_link}" style="background:#00ff00;color:#000;padding:12px 20px;border-radius:8px;text-decoration:none;">Change Password</a></p>
-        <p>Or copy: <code>{reset_link}</code></p>
-        <p><strong>Link expires in 2 hours.</strong></p>
-        <hr><small>Replies go to Admin@leafmods.com</small>
-    </div>
-    """
+    html_body = render_template(
+        "emails/change_password.html",
+        username=user['username'],
+        reset_link=reset_link,
+    )
     
     # Add debug logging
     current_app.logger.info(f"MAILJET_API_KEY present: {bool(os.getenv('MAILJET_API_KEY'))}")
