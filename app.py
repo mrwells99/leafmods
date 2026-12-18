@@ -1343,10 +1343,12 @@ def upload():
 
         cursor.execute(
             """
-            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url, scan_status, version, game_version, file_hash)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            INSERT INTO mods (title, file_url, uploader_id, game_id, description, thumbnail_url,
+                              scan_status, version, game_version, file_hash, tags, dependencies)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             """,
-            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url, "safe", version, game_version, file_hash),
+            (mod_name, file_url, current_user.id, game_id, description, thumbnail_url,
+             "safe", version, game_version, file_hash, tags, dependencies),
         )
         mod_id = cursor.lastrowid
 

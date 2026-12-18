@@ -289,7 +289,6 @@ def test_mod_page_records_view(client, db):
     ]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="New uploads drop tags and dependencies")
 def test_upload_saves_metadata(logged_in_client, db):
     response = upload_zip(logged_in_client, tags="maps", dependencies="base mod")
     if response.status_code != 201:
