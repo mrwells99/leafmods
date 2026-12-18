@@ -3,7 +3,7 @@ from leafmods.models import User
 from leafmods.services import email as email_service, scanning, storage, images, captcha
 from leafmods.services.email import BASE_URL, SITE_NAME, make_verification_token, send_verification_email_pending
 from leafmods.services.analytics import track
-from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username, admin_required
+from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username
 from flask_dance.contrib.google import make_google_blueprint, google
 from flask_dance.contrib.github import make_github_blueprint, github
 from flask import Blueprint
@@ -987,95 +987,6 @@ def edit_mod(mod_id):
     return redirect(url_for("account.account"))
 
 @login_required
-@admin_required
-def admin_panel():
-    from db import get_db_connection
-    search_query = request.args.get("q", "").strip().lower()
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-
-    mods = []; users = []; comments = []
-    if search_query:
-        cursor.execute("SELECT * FROM mods WHERE LOWER(title) LIKE %s", (f"%{search_query}%",))
-        mods = cursor.fetchall()
-        cursor.execute(
-            "SELECT * FROM users WHERE LOWER(username) LIKE %s OR LOWER(email) LIKE %s",
-            (f"%{search_query}%", f"%{search_query}%"),
-        )
-        users = cursor.fetchall()
-        cursor.execute(
-            """
-            SELECT mc.*, u.username, m.title AS mod_title, m.id AS mod_id
-            FROM mod_comments mc
-            JOIN users u ON mc.user_id = u.id
-            JOIN mods m ON mc.mod_id = m.id
-            WHERE LOWER(mc.comment) LIKE %s OR LOWER(u.username) LIKE %s OR LOWER(m.title) LIKE %s
-            ORDER BY mc.created_at DESC
-            """,
-            (f"%{search_query}%", f"%{search_query}%", f"%{search_query}%"),
-        )
-        comments = cursor.fetchall()
-    else:
-        cursor.execute(
-            """
-            SELECT m.*, u.username AS uploader_name
-            FROM mods m
-            JOIN users u ON m.uploader_id = u.id
-            ORDER BY m.created_at DESC
-            """
-        )
-        mods = cursor.fetchall()
-        cursor.execute("SELECT * FROM users WHERE is_banned = 0 ORDER BY id DESC")
-        users = cursor.fetchall()
-        cursor.execute(
-            """
-            SELECT mc.*, u.username, m.title AS mod_title, m.id AS mod_id
-            FROM mod_comments mc
-            JOIN users u ON mc.user_id = u.id
-            JOIN mods m ON mc.mod_id = m.id
-            ORDER BY mc.created_at DESC
-            """
-        )
-        comments = cursor.fetchall()
-
-    conn.close()
-    return render_template("admin.html", mods=mods, users=users, comments=comments, query=search_query)
-
-@login_required
-@admin_required
-def delete_mod(mod_id):
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM mods WHERE id=%s", (mod_id,))
-    conn.commit()
-    conn.close()
-    return redirect(url_for("admin_panel"))
-
-@login_required
-@admin_required
-def delete_comment(comment_id):
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM mod_comments WHERE id=%s", (comment_id,))
-    conn.commit()
-    conn.close()
-    return redirect(url_for("admin_panel"))
-
-@login_required
-@admin_required
-def ban_user(user_id):
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET is_banned=1 WHERE id=%s", (user_id,))
-    conn.commit()
-    conn.close()
-    flash("User has been banned.", "success")
-    return redirect(url_for("admin_panel"))
-
-@login_required
 def logout():
     session.pop("user", None)
     logout_user()
@@ -1270,10 +1181,6 @@ def register_routes(app):
     app.add_url_rule('/mods/<int:game_id>/<int:mod_id>/download', view_func=download_page)
     app.add_url_rule('/download/<int:mod_id>', view_func=download_mod)
     app.add_url_rule('/edit/<int:mod_id>', view_func=edit_mod, methods=['GET', 'POST'])
-    app.add_url_rule('/admin', view_func=admin_panel, methods=['GET'])
-    app.add_url_rule('/admin/delete_mod/<int:mod_id>', view_func=delete_mod, methods=['POST'])
-    app.add_url_rule('/admin/delete_comment/<int:comment_id>', view_func=delete_comment, methods=['POST'])
-    app.add_url_rule('/ban/<int:user_id>', view_func=ban_user, methods=['POST'])
     app.add_url_rule('/logout', view_func=logout)
     app.add_url_rule('/privacy-policy', view_func=privacy_policy)
     app.add_url_rule('/forgot-password', view_func=forgot_password, methods=['GET', 'POST'])

@@ -26,7 +26,7 @@
         <li><a href="{{ url_for('upload') }}">Upload</a></li>
         <li><a href="{{ url_for('logout') }}">Logout</a></li>
         {% if current_user.is_admin %}
-            <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+            <li><a href="{{ url_for('admin.admin_panel') }}">Admin</a></li>
         {% endif %}
       </ul>
     </nav>
