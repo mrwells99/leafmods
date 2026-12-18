@@ -14,7 +14,7 @@
 <header>
   <div class="container header-container">
     <div class="logo">
-      <a href="{{ url_for('home') }}">
+      <a href="{{ url_for('mods.home') }}">
         <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
       </a>
     </div>
@@ -23,7 +23,7 @@
         {% if current_user.is_authenticated %}
         <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
         {% endif %}
-        <li><a href="{{ url_for('upload') }}">Upload</a></li>
+        <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
         <li><a href="{{ url_for('auth.logout') }}">Logout</a></li>
         {% if current_user.is_admin %}
             <li><a href="{{ url_for('admin.admin_panel') }}">Admin</a></li>
@@ -340,7 +340,7 @@
   {% if user_mods %}
   <div class="mod-container" id="mod-results">
     {% for mod in user_mods %}
-      <a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="mod-card">
+      <a href="{{ url_for('mods.mod_page', mod_id=mod.id) }}" class="mod-card">
         {% if mod.thumbnail_url %}
           <img loading="lazy"
             src="{{ mod.thumbnail_url }}"

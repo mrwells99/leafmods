@@ -11,7 +11,7 @@
 <header>
   <div class="container header-container">
     <div class="logo">
-      <a href="{{ url_for('home') }}">
+      <a href="{{ url_for('mods.home') }}">
         <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
       </a>
     </div>
@@ -20,7 +20,7 @@
         {% if current_user.is_authenticated %}
         <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
         {% endif %}
-        <li><a href="{{ url_for('upload') }}">Upload</a></li>
+        <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
         {% if current_user.is_authenticated %}
         <li><a href="{{ url_for('account.account') }}">Account</a></li>
         {% else %}
@@ -47,7 +47,7 @@
             {% for game in bookmarked_games %}
               {% set slug = (game.name or 'unknown') | slugify %}
               <div class="game-card bookmark-item">
-                <a href="{{ url_for('mods', game_id=game.id) }}">
+                <a href="{{ url_for('mods.mods', game_id=game.id) }}">
                   <img loading="lazy" src="/img/games/{{ slug }}.webp" alt="{{ game.name or 'Unknown Game' }}">
                   <h3>{{ game.name or 'Unknown Game' }}</h3>
                   <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
@@ -72,7 +72,7 @@
           <div class="mod-container">
             {% for mod in bookmarked_mods %}
               <div class="mod-card bookmark-item">
-                <a href="{{ url_for('mod_page', mod_id=mod.id) }}">
+                <a href="{{ url_for('mods.mod_page', mod_id=mod.id) }}">
                   {% if mod.thumbnail_url %}
                   <img loading="lazy"
                       src="{{ mod.thumbnail_url }}"
@@ -112,7 +112,7 @@
         <div class="empty-icon">📖</div>
         <h2>No bookmarks yet</h2>
         <p>Start bookmarking games and mods you love!</p>
-        <a href="{{ url_for('home') }}" class="btn">Browse Games</a>
+        <a href="{{ url_for('mods.home') }}" class="btn">Browse Games</a>
       </div>
     {% endif %}
   </div>

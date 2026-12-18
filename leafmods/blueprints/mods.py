@@ -2,16 +2,19 @@ from leafmods.extensions import limiter
 from leafmods.services import scanning, storage, images
 from leafmods.services.analytics import track
 from leafmods.utils import slugify
+from flask import Blueprint
 from flask import render_template, request, redirect, url_for, session, flash, jsonify, abort, send_from_directory
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 import os
-import re
 import tempfile
 import bleach
 import traceback
 import secrets
 from flask import current_app
+
+
+bp = Blueprint("mods", __name__)
 
 
 def get_mod(mod_id):
@@ -31,10 +34,7 @@ def get_mod(mod_id):
     conn.close()
     return mod
 
-SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com", "paypal.me", "paypal.com"]
-
-_slug_re = re.compile(r"[^a-z0-9]+")
-
+@bp.route('/')
 def home():
     from db import get_db_connection
     conn = get_db_connection()
@@ -57,9 +57,11 @@ def home():
     conn.close()
     return render_template("index.html", games=games, bookmarked_games=bookmarked_games)
 
+@bp.route('/img/games/<path:filename>')
 def game_images(filename):
     return send_from_directory(os.path.join(current_app.static_folder, "img/games"), filename)
 
+@bp.route('/upload', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
 @login_required
 def upload():
@@ -175,7 +177,7 @@ def upload():
         conn.commit()
         conn.close()
 
-        return jsonify({"ok": True, "mod_id": mod_id, "redirect_url": url_for("mod_page", mod_id=mod_id)}), 201
+        return jsonify({"ok": True, "mod_id": mod_id, "redirect_url": url_for("mods.mod_page", mod_id=mod_id)}), 201
 
     except Exception as e:
         current_app.logger.error("Upload error: %s", e)
@@ -191,6 +193,7 @@ def upload():
             pass
         return jsonify({"ok": False, "error": "An unexpected error occurred during upload."}), 500
 
+@bp.route('/mods/<int:game_id>')
 def mods(game_id):
     from db import get_db_connection
     conn = get_db_connection()
@@ -249,6 +252,7 @@ def mods(game_id):
         user=session.get("user")
     )
 
+@bp.route('/mod/<int:mod_id>')
 def mod_page(mod_id):
     from db import get_db_connection
     conn = get_db_connection()
@@ -313,6 +317,7 @@ def mod_page(mod_id):
                           mod_bookmarked=mod_bookmarked,
                           user=session.get("user"))
 
+@bp.route('/mods/<int:game_id>/<int:mod_id>/download')
 def download_page(game_id, mod_id):
     from db import get_db_connection
     conn = get_db_connection()
@@ -324,6 +329,7 @@ def download_page(game_id, mod_id):
         abort(404)
     return render_template("download.html", mod=mod, user=session.get("user"))
 
+@bp.route('/download/<int:mod_id>')
 @limiter.limit("5 per minute")
 def download_mod(mod_id):
     from db import get_db_connection
@@ -354,6 +360,7 @@ def download_mod(mod_id):
     # Redirect to file
     return redirect(mod["file_url"])
 
+@bp.route('/edit/<int:mod_id>', methods=['GET', 'POST'])
 @login_required
 def edit_mod(mod_id):
     from db import get_db_connection
@@ -415,7 +422,7 @@ def edit_mod(mod_id):
             if error:
                 flash(error, "danger")
                 conn.close()
-                return redirect(url_for("edit_mod", mod_id=mod_id))
+                return redirect(url_for("mods.edit_mod", mod_id=mod_id))
 
         update_fields["file_url"] = new_url
         update_fields["file_hash"] = file_hash
@@ -449,16 +456,6 @@ def edit_mod(mod_id):
 
     return redirect(url_for("account.account"))
 
+@bp.route('/privacy-policy')
 def privacy_policy():
     return render_template("privacy-policy.html")
-
-def register_routes(app):
-    app.add_url_rule('/', view_func=home)
-    app.add_url_rule('/img/games/<path:filename>', view_func=game_images)
-    app.add_url_rule('/upload', view_func=upload, methods=['GET', 'POST'])
-    app.add_url_rule('/mods/<int:game_id>', view_func=mods)
-    app.add_url_rule('/mod/<int:mod_id>', view_func=mod_page)
-    app.add_url_rule('/mods/<int:game_id>/<int:mod_id>/download', view_func=download_page)
-    app.add_url_rule('/download/<int:mod_id>', view_func=download_mod)
-    app.add_url_rule('/edit/<int:mod_id>', view_func=edit_mod, methods=['GET', 'POST'])
-    app.add_url_rule('/privacy-policy', view_func=privacy_policy)

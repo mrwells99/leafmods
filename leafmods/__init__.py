@@ -26,7 +26,6 @@ def create_app():
     from admin.analytics_bp import analytics_bp
     from autofastdl import bp as autofastdl_bp
     from routes.analytics_beacon import beacon_bp
-    from . import _legacy
     from .utils import slugify
 
     app.register_blueprint(analytics_bp)
@@ -52,7 +51,6 @@ def create_app():
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
 
-    _legacy.register_routes(app)
     from .blueprints.search import bp as search_bp
     app.register_blueprint(search_bp)
     from .blueprints.account import bp as account_bp
@@ -69,6 +67,8 @@ def create_app():
     app.register_blueprint(verify_bp)
     from .blueprints.auth import bp as auth_bp
     app.register_blueprint(auth_bp)
+    from .blueprints.mods import bp as mods_bp
+    app.register_blueprint(mods_bp)
     app.before_request(_debug_auth_cookies)
     app.before_request(_log_posts)
     app.register_error_handler(CSRFError, handle_csrf_error)
@@ -95,7 +95,7 @@ def handle_csrf_error(e):
         f"form_keys={list(request.form.keys())}"
     )
     flash("Security check failed (CSRF). Refresh and try again.", "danger")
-    return redirect(request.referrer or url_for("home")), 303
+    return redirect(request.referrer or url_for("mods.home")), 303
 
 
 

@@ -12,7 +12,7 @@
 <header>
     <div class="container header-container">
         <div class="logo">
-            <a href="{{ url_for('home') }}">
+            <a href="{{ url_for('mods.home') }}">
                 <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
             </a>
         </div>
@@ -21,7 +21,7 @@
             {% if current_user.is_authenticated %}
             <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
             {% endif %}
-            <li><a href="{{ url_for('upload') }}">Upload</a></li>
+            <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
             {% if current_user.is_authenticated %}
             <li><a href="{{ url_for('account.account') }}">Account</a></li>
             {% else %}
@@ -42,7 +42,7 @@
 
     <form id="uploadForm"
           method="POST"
-          action="{{ url_for('upload') }}"
+          action="{{ url_for('mods.upload') }}"
           enctype="multipart/form-data"
           novalidate>
       <label for="mod_name">Mod Name:</label>
@@ -142,7 +142,7 @@
       }
 
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", "{{ url_for('upload') }}", true);
+      xhr.open("POST", "{{ url_for('mods.upload') }}", true);
       xhr.withCredentials = true;
       xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
 

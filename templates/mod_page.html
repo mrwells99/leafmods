@@ -11,7 +11,7 @@
   <header>
     <div class="container header-container">
       <div class="logo">
-        <a href="{{ url_for('home') }}">
+        <a href="{{ url_for('mods.home') }}">
           <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}">
         </a>
       </div>
@@ -20,7 +20,7 @@
           {% if current_user.is_authenticated %}
           <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
           {% endif %}
-          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
           {% if current_user.is_authenticated %}
           <li><a href="{{ url_for('account.account') }}">Account</a></li>
           {% else %}
@@ -108,7 +108,7 @@
         {% endif %}
       </div>
       <p><strong>Description:</strong> {{ mod.description }}</p>
-      <a href="{{ url_for('download_page', game_id=game['id'], mod_id=mod['id']) }}">
+      <a href="{{ url_for('mods.download_page', game_id=game['id'], mod_id=mod['id']) }}">
         <button class="download-btn">Download</button>
       </a>
     </div>

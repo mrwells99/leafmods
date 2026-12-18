@@ -20,7 +20,7 @@ def post_comment(mod_id):
         if _wants_json():
             return jsonify({"ok": False, "error": "Comment cannot be empty."}), 400
         flash("Comment cannot be empty.", "warning")
-        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+        return redirect(url_for("mods.mod_page", mod_id=mod_id) + "#comments")
     
     content = bleach.clean(raw, tags=[], attributes={}, strip=True)
     content = content.replace('\n', '<br>')
@@ -31,7 +31,7 @@ def post_comment(mod_id):
         if _wants_json():
             return jsonify({"ok": False, "error": reason}), 400
         flash(reason, "warning")
-        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+        return redirect(url_for("mods.mod_page", mod_id=mod_id) + "#comments")
 
     try:
         conn = get_db_connection()
@@ -52,7 +52,7 @@ def post_comment(mod_id):
         if _wants_json():
             return jsonify({"ok": False, "error": msg}), 500
         flash(msg, "danger")
-        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+        return redirect(url_for("mods.mod_page", mod_id=mod_id) + "#comments")
     finally:
         try:
             cur.close()
@@ -63,7 +63,7 @@ def post_comment(mod_id):
     if _wants_json():
         return jsonify({"ok": True, "message": "Comment posted."}), 201
     flash("Comment posted!", "success")
-    return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
+    return redirect(url_for("mods.mod_page", mod_id=mod_id) + "#comments")
 
 @bp.route('/mod/<int:mod_id>/like', methods=['POST'])
 @login_required
@@ -81,7 +81,7 @@ def toggle_mod_like(mod_id):
         cursor.execute("UPDATE mods SET upvotes = upvotes + 1 WHERE id=%s", (mod_id,))
     conn.commit()
     conn.close()
-    return redirect(request.referrer or url_for("mod_page", mod_id=mod_id))
+    return redirect(request.referrer or url_for("mods.mod_page", mod_id=mod_id))
 
 @bp.route('/comment/<int:comment_id>/like', methods=['POST'])
 @login_required
@@ -99,7 +99,7 @@ def toggle_comment_like(comment_id):
         cursor.execute("UPDATE mod_comments SET likes = likes + 1 WHERE id=%s", (comment_id,))
     conn.commit()
     conn.close()
-    return redirect(request.referrer or url_for("home"))
+    return redirect(request.referrer or url_for("mods.home"))
 
 @bp.route('/bookmark_game/<int:game_id>', methods=['POST'])
 @login_required
@@ -133,7 +133,7 @@ def toggle_game_bookmark(game_id):
     if request.headers.get('Content-Type') == 'application/json' or request.is_json:
         return jsonify({"bookmarked": bookmarked})
     
-    return redirect(request.referrer or url_for('mods', game_id=game_id))
+    return redirect(request.referrer or url_for('mods.mods', game_id=game_id))
 
 @bp.route('/bookmark_mod/<int:mod_id>', methods=['POST'])
 @login_required
@@ -163,4 +163,4 @@ def toggle_mod_bookmark(mod_id):
     if request.headers.get('Content-Type') == 'application/json' or request.is_json:
         return jsonify({"bookmarked": bookmarked})
     
-    return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
+    return redirect(request.referrer or url_for('mods.mod_page', mod_id=mod_id))

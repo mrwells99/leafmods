@@ -22,9 +22,9 @@ bp = Blueprint("auth", __name__)
 def login():
     from db import get_db_connection
 
-    next_page = request.form.get("next") or request.args.get("next") or url_for("home")
+    next_page = request.form.get("next") or request.args.get("next") or url_for("mods.home")
     if not next_page.startswith("/") or next_page.startswith(("//", "/\\")) or re.search(r"[\x00-\x1f\x7f]", next_page):
-        next_page = url_for("home")
+        next_page = url_for("mods.home")
     error = None
 
     if request.method == "POST":
@@ -236,7 +236,7 @@ def register():
 def logout():
     session.pop("user", None)
     logout_user()
-    return redirect(url_for("home"))
+    return redirect(url_for("mods.home"))
 
 @bp.route('/forgot-password', methods=['GET', 'POST'])
 @limiter.limit("5 per hour")

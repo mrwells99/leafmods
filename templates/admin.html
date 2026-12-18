@@ -13,7 +13,7 @@
   <header>
     <div class="container header-container">
       <div class="logo">
-        <a href="{{ url_for('home') }}">
+        <a href="{{ url_for('mods.home') }}">
           <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
         </a>
       </div>
@@ -22,7 +22,7 @@
           {% if current_user.is_authenticated %}
           <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
           {% endif %}
-          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
           {% if current_user.is_authenticated %}
           <li><a href="{{ url_for('account.account') }}">Account</a></li>
           {% else %}
@@ -53,7 +53,7 @@
         <tr><th>Title</th><th>Uploader</th><th>Downloads</th><th>Created</th><th>Action</th></tr>
         {% for mod in mods %}
         <tr>
-          <td><a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="comment-user-link">{{ mod.title }}</a></td>
+          <td><a href="{{ url_for('mods.mod_page', mod_id=mod.id) }}" class="comment-user-link">{{ mod.title }}</a></td>
           <td><a href="{{ url_for('account.user_profile', username=mod.uploader_name) }}" class="comment-user-link">{{ mod.uploader_name }}</a></td>
           <td>{{ mod.downloads }}</td>
           <td>{{ mod.created_at }}</td>
@@ -97,7 +97,7 @@
       <tr>
         <td><a href="{{ url_for('account.user_profile', username=c.username) }}" class="comment-user-link">{{ c.username }}</a></td>
         <td>{{ c.comment }}</td>
-        <td><a href="{{ url_for('mod_page', mod_id=c.mod_id) }}" class="comment-user-link">{{ c.mod_title }}</a></td>
+        <td><a href="{{ url_for('mods.mod_page', mod_id=c.mod_id) }}" class="comment-user-link">{{ c.mod_title }}</a></td>
         <td>{{ c.likes }}</td>
         <td>{{ c.created_at }}</td>
         <td>
