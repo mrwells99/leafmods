@@ -6,6 +6,8 @@ from flask import request, current_app
 from db import get_db_connection
 
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
+if os.getenv("APP_ENV", "production").lower() == "production" and SALT in (b"", b"CHANGE_ME_SALT"):
+    raise RuntimeError("Set ANALYTICS_SALT before starting LeafMods in production.")
 
 
 def _h(s: str | None):

@@ -11,7 +11,6 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
-from autofastdl import bp as autofastdl_bp
 from b2sdk.v2 import InMemoryAccountInfo, B2Api
 from PIL import Image, ImageOps
 import requests
@@ -43,10 +42,7 @@ from datetime import datetime
 from urllib.parse import urlparse
 from flask import request, current_app
 from flask import Blueprint, request, jsonify
-from admin.analytics_bp import analytics_bp
-from routes.analytics_beacon import beacon_bp
 from mysql.connector.errors import Error as MySQLError
-from config import DevelopmentConfig, StagingConfig, ProductionConfig
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
 server_env = "/etc/leafmods.env"
@@ -57,6 +53,11 @@ if os.path.exists(server_env):
 else:
     load_dotenv(local_env)
 
+from autofastdl import bp as autofastdl_bp
+from admin.analytics_bp import analytics_bp
+from routes.analytics_beacon import beacon_bp
+from config import DevelopmentConfig, StagingConfig, ProductionConfig
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # REPLACE it with this:
 app = Flask(
@@ -65,6 +66,9 @@ app = Flask(
     static_folder=os.path.join(BASE_DIR, "static"),
 )
 app.secret_key = os.getenv("SECRET_KEY", "dev_secret_change_me")
+env = os.getenv("APP_ENV", "production").lower()
+if env == "production" and app.secret_key in (None, "", "dev_secret_change_me"):
+    raise RuntimeError("Set SECRET_KEY before starting LeafMods in production.")
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200MB
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.logger.info(f"SECRET len: {len(app.secret_key or '')}")
@@ -75,7 +79,6 @@ app.logger.info(f"CFG RECAPTCHA_ENABLED={app.config.get('RECAPTCHA_ENABLED')}  "
                 f"SITE_KEY_set={bool(app.config.get('RECAPTCHA_SITE_KEY'))}")
 app.register_blueprint(analytics_bp)
 app.register_blueprint(beacon_bp)
-env = os.getenv("APP_ENV", "production").lower()  # "dev", "staging", "production"
 if env in ("dev", "development", "local"):
     app.config.from_object(DevelopmentConfig)
 elif env in ("stage", "staging"):

@@ -1,6 +1,9 @@
 import hashlib
+import os
+import sys
 import subprocess
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import Mock, call
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -148,3 +151,29 @@ def test_google_login_rejects_unverified_email(client, app_module, monkeypatch, 
         assert "_user_id" not in session
         assert ("danger", "Google has not verified your email address.") in session["_flashes"]
     assert db("SELECT id, email, email_verified FROM users ORDER BY id") == before
+
+
+@pytest.mark.parametrize(("variable", "value"), [
+    ("SECRET_KEY", None),
+    ("SECRET_KEY", "dev_secret_change_me"),
+    ("ANALYTICS_SALT", None),
+    ("ANALYTICS_SALT", "CHANGE_ME_SALT"),
+    (None, None),
+])
+def test_production_secrets_on_fresh_import(variable, value):
+    env = dict(os.environ, APP_ENV="production", SECRET_KEY="test-production-key",
+               ANALYTICS_SALT="test-production-salt")
+    if variable is not None:
+        if value is None:
+            env.pop(variable)
+        else:
+            env[variable] = value
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", "import dotenv; dotenv.load_dotenv = lambda *a: None; import app"],
+        cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True, timeout=15,
+    )
+    if variable is None:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0
+        assert f"RuntimeError: Set {variable}" in result.stderr
