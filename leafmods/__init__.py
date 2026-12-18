@@ -65,6 +65,8 @@ def create_app():
     app.register_blueprint(oauth_bp)
     from .blueprints.oauth import register_oauth
     register_oauth(app)
+    from .blueprints.verify import bp as verify_bp
+    app.register_blueprint(verify_bp)
     app.before_request(_debug_auth_cookies)
     app.before_request(_log_posts)
     app.register_error_handler(CSRFError, handle_csrf_error)
@@ -109,7 +111,7 @@ def too_large(e): return "File is too large", 413
 
 
 def add_header(response):
-    if request.endpoint in {"login", "register", "verify_bp.verify_sent"}:
+    if request.endpoint in {"login", "register", "verify.verify_sent"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
     elif "static" in request.path:
