@@ -19,6 +19,7 @@ import os
 import time
 import re
 import zipfile
+import zlib
 import tempfile
 import subprocess
 import bleach
@@ -593,6 +594,28 @@ def clam_scan(path, timeout=120):
         app.logger.warning("Skipping malware scan because neither ClamAV binary is installed")
         return True, "scan skipped"
     return False, "File could not be scanned. Try again later."
+
+
+def validate_mod_zip(path, filename):
+    if not filename.lower().endswith(".zip"):
+        return None, "Only .zip files are allowed!"
+    try:
+        with zipfile.ZipFile(path) as archive:
+            if archive.testzip() is not None:
+                return None, "Corrupted ZIP file."
+            disallowed_exts = (".exe", ".dll", ".bat", ".js", ".vbs", ".scr", ".com")
+            for name in archive.namelist():
+                if name.lower().endswith(disallowed_exts):
+                    return None, f"ZIP contains disallowed file: {name}"
+    except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error):
+        return None, "Invalid ZIP file."
+
+    ok, reason = clam_scan(path, timeout=120)
+    if not ok:
+        return None, reason
+
+    with open(path, "rb") as archive:
+        return hashlib.file_digest(archive, "sha256").hexdigest(), None
 
 
 def upload_to_b2(local_path, remote_path):
@@ -1353,7 +1376,10 @@ def upload():
 
         tmp_fd, tmp_path = tempfile.mkstemp(suffix=".zip")
         mod_file.save(tmp_path)
-        file_hash = hashlib.sha256(open(tmp_path, "rb").read()).hexdigest()
+        file_hash, error = validate_mod_zip(tmp_path, mod_file.filename)
+        if error:
+            os.close(tmp_fd); os.remove(tmp_path); conn.close()
+            return jsonify({"ok": False, "error": error}), 400
 
         cursor.execute("SELECT title, uploader_id FROM mods WHERE file_hash=%s", (file_hash,))
         duplicate_file = cursor.fetchone()
@@ -1371,25 +1397,6 @@ def upload():
 
         game_slug = slugify(game["name"])
         mod_slug = slugify(mod_name)
-
-        try:
-            with zipfile.ZipFile(tmp_path, "r") as zip_ref:
-                if zip_ref.testzip() is not None:
-                    os.close(tmp_fd); os.remove(tmp_path); conn.close()
-                    return jsonify({"ok": False, "error": "Corrupted ZIP file."}), 400
-                disallowed_exts = (".exe", ".dll", ".bat", ".js", ".vbs", ".scr", ".com")
-                for name in zip_ref.namelist():
-                    if name.lower().endswith(disallowed_exts):
-                        os.close(tmp_fd); os.remove(tmp_path); conn.close()
-                        return jsonify({"ok": False, "error": f"ZIP contains disallowed file: {name}"}), 400
-        except zipfile.BadZipFile:
-            os.close(tmp_fd); os.remove(tmp_path); conn.close()
-            return jsonify({"ok": False, "error": "Invalid ZIP file."}), 400
-
-        ok, reason = clam_scan(tmp_path, timeout=120)
-        if not ok:
-            os.close(tmp_fd); os.remove(tmp_path); conn.close()
-            return jsonify({"ok": False, "error": reason}), 400
 
         remote_zip = f"{game_slug}/{mod_slug}.zip"
         file_url = upload_to_b2(tmp_path, remote_zip)
@@ -1658,21 +1665,25 @@ def edit_mod(mod_id):
     mod_slug = slugify(title or mod["title"])
 
     # optional new zip
-    if mod_file and mod_file.filename.lower().endswith(".zip"):
-        safe_mod_filename = secure_filename(mod_file.filename)
-        if "/" in safe_mod_filename or "\\" in safe_mod_filename:
-            flash("Invalid filename!", "danger")
-            conn.close()
-            return redirect(url_for("edit_mod", mod_id=mod_id))
-        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_z:
+    if mod_file and mod_file.filename:
+        with tempfile.NamedTemporaryFile(suffix=".zip") as tmp_z:
             mod_file.save(tmp_z.name)
-            new_url = upload_to_b2(tmp_z.name, f"{game_slug}/{mod_slug}.zip")
-        try:
-            os.remove(tmp_z.name)
-        except Exception:
-            pass
-        if new_url:
-            update_fields["file_url"] = new_url
+            file_hash, error = validate_mod_zip(tmp_z.name, mod_file.filename)
+            if not error:
+                cursor.execute("SELECT 1 FROM mods WHERE file_hash=%s AND id<>%s", (file_hash, mod_id))
+                if cursor.fetchone():
+                    error = "This file has already been uploaded for another mod."
+            if not error:
+                new_url = upload_to_b2(tmp_z.name, f"{game_slug}/{mod_slug}.zip")
+                if not new_url:
+                    error = "Failed to upload to storage."
+            if error:
+                flash(error, "danger")
+                conn.close()
+                return redirect(url_for("edit_mod", mod_id=mod_id))
+
+        update_fields["file_url"] = new_url
+        update_fields["file_hash"] = file_hash
 
     # optional new thumbnail
     if thumbnail and thumbnail.filename:

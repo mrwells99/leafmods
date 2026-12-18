@@ -1,5 +1,8 @@
+import hashlib
 import subprocess
+from io import BytesIO
 from unittest.mock import Mock, call
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 
@@ -49,3 +52,54 @@ def test_clam_scan_missing_binaries(app_module, monkeypatch, caplog):
 
     monkeypatch.setattr(app_module, "env", "production")
     assert app_module.clam_scan("mod.zip") == (False, SCAN_ERROR)
+
+
+@pytest.mark.parametrize("problem", ["extension", "invalid", "corrupt", "disallowed", "scan", "duplicate", None])
+def test_edit_zip_validation(logged_in_client, app_module, monkeypatch, db, problem):
+    archive = BytesIO()
+    if problem == "invalid":
+        archive.write(b"not a zip")
+    else:
+        with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
+            zip_file.writestr("bad.EXE" if problem == "disallowed" else "readme.txt", "Replacement")
+        if problem == "corrupt":
+            # Skip the 30-byte local header and filename to invalidate the deflate block.
+            archive.seek(30 + len("readme.txt"))
+            archive.write(b"\xff")
+    digest = hashlib.sha256(archive.getvalue()).hexdigest()
+    archive.seek(0)
+
+    if problem == "duplicate":
+        with app_module.app.app_context():
+            from db import get_db_connection
+            with get_db_connection() as connection, connection.cursor() as cursor:
+                cursor.execute("UPDATE mods SET file_hash=%s WHERE id=2", (digest,))
+                connection.commit()
+    if problem == "scan":
+        monkeypatch.setattr(app_module, "clam_scan", lambda *args, **kwargs: (False, SCAN_ERROR))
+
+    storage = Mock(return_value="https://files.example.test/replacement.zip")
+    monkeypatch.setattr(app_module, "upload_to_b2", storage)
+    response = logged_in_client.post("/edit/1", data={
+        "mod_name": "Changed title",
+        "mod_file": (archive, "replacement.txt" if problem == "extension" else "replacement.zip"),
+    })
+    assert response.status_code == 302
+    row, = db("SELECT title, file_url, file_hash FROM mods WHERE id=1")
+    if problem:
+        assert response.location == "/edit/1"
+        assert row == {
+            "title": "Example Mod",
+            "file_url": "https://files.example.test/first.zip",
+            "file_hash": None,
+        }
+        storage.assert_not_called()
+        with logged_in_client.session_transaction() as session:
+            assert session["_flashes"][-1][0] == "danger"
+    else:
+        assert response.location == "/account"
+        assert row == {
+            "title": "Changed title",
+            "file_url": "https://files.example.test/replacement.zip",
+            "file_hash": digest,
+        }
