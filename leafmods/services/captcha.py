@@ -1,10 +1,8 @@
-from flask import request
-import requests
-import os
-from flask import current_app
 import json
+import os
 
-
+import requests
+from flask import current_app, request
 
 
 def _flag_enabled() -> bool:

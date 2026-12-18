@@ -1,8 +1,12 @@
-# utilities/analytics.py
 from __future__ import annotations
-import json, os, re
-from datetime import datetime
-from flask import request, current_app
+
+import json
+import os
+import re
+from datetime import datetime, timezone
+
+from flask import current_app, request
+
 from leafmods.db import get_db
 
 SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
@@ -31,7 +35,7 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
         sid_hash = _h(raw_sid) if raw_sid else None
 
         row = (
-            datetime.utcnow(),
+            datetime.now(timezone.utc).replace(tzinfo=None),
             event_type,
             user_id,
             sid_hash,

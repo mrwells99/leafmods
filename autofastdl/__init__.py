@@ -203,7 +203,7 @@ def build_project(project_id: int):
     
     # Success!
     log_data["status"] = "completed"
-    update_log("build", "success", f"Build completed successfully")
+    update_log("build", "success", "Build completed successfully")
     flash(f"Build {build_id} completed! Files in {raw_dir}", "success")
     
     return redirect(url_for("autofastdl.view_project", project_id=project_id))

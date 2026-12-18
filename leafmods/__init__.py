@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from threading import Lock
 
-from flask import Flask, current_app, flash, redirect, request, url_for
+from flask import current_app, flash, Flask, redirect, request, url_for
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -26,6 +26,15 @@ def create_app():
     from admin.analytics_bp import analytics_bp
     from autofastdl import bp as autofastdl_bp
     from routes.analytics_beacon import beacon_bp
+    from .blueprints.account import bp as account_bp
+    from .blueprints.admin import bp as admin_bp
+    from .blueprints.auth import bp as auth_bp
+    from .blueprints.mods import bp as mods_bp
+    from .blueprints.oauth import bp as oauth_bp
+    from .blueprints.oauth import register_oauth
+    from .blueprints.search import bp as search_bp
+    from .blueprints.social import bp as social_bp
+    from .blueprints.verify import bp as verify_bp
     from .utils import slugify
 
     app.register_blueprint(analytics_bp)
@@ -51,24 +60,16 @@ def create_app():
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
 
-    from .blueprints.search import bp as search_bp
     app.register_blueprint(search_bp)
-    from .blueprints.account import bp as account_bp
     app.register_blueprint(account_bp)
-    from .blueprints.social import bp as social_bp
     app.register_blueprint(social_bp)
-    from .blueprints.admin import bp as admin_bp
     app.register_blueprint(admin_bp)
-    from .blueprints.oauth import bp as oauth_bp
     app.register_blueprint(oauth_bp)
-    from .blueprints.oauth import register_oauth
-    register_oauth(app)
-    from .blueprints.verify import bp as verify_bp
     app.register_blueprint(verify_bp)
-    from .blueprints.auth import bp as auth_bp
     app.register_blueprint(auth_bp)
-    from .blueprints.mods import bp as mods_bp
     app.register_blueprint(mods_bp)
+    register_oauth(app)
+
     app.before_request(_debug_auth_cookies)
     app.before_request(_log_posts)
     app.register_error_handler(CSRFError, handle_csrf_error)
@@ -79,13 +80,12 @@ def create_app():
 
 
 def _debug_auth_cookies():
-    if request.endpoint in {"auth.login", "auth.register"} and request.method in {"GET","POST"}:
+    if request.endpoint in {"auth.login", "auth.register"} and request.method in {"GET", "POST"}:
         current_app.logger.info(
             f"🍪 session cookie present? {'session' in request.cookies} "
             f"scheme={request.scheme} host={request.host} "
             f"SESSION_COOKIE_DOMAIN={current_app.config.get('SESSION_COOKIE_DOMAIN')}"
         )
-
 
 
 def handle_csrf_error(e):
@@ -98,7 +98,6 @@ def handle_csrf_error(e):
     return redirect(request.referrer or url_for("mods.home")), 303
 
 
-
 def _log_posts():
     if request.method != "GET":
         current_app.logger.info(
@@ -107,9 +106,8 @@ def _log_posts():
         )
 
 
-
-def too_large(e): return "File is too large", 413
-
+def too_large(e):
+    return "File is too large", 413
 
 
 def add_header(response):
@@ -121,10 +119,10 @@ def add_header(response):
     return response
 
 
-
 def ensure_mods_storage(app):
     mods_dir = os.path.join(app.static_folder, "mods")
-    if os.path.islink(mods_dir): return
+    if os.path.islink(mods_dir):
+        return
     os.makedirs(mods_dir, exist_ok=True)
     app.logger.warning("Created local static/mods directory.")
 
@@ -132,17 +130,18 @@ def ensure_mods_storage(app):
 def _hash_file(p: Path):
     h = hashlib.md5()
     with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(8192), b""): h.update(chunk)
+        for chunk in iter(lambda: f.read(8192), b""):
+            h.update(chunk)
     return h.hexdigest()[:10]
 
 def build_asset_map(app, asset_hash):
     static_dir = Path(app.static_folder)
-    if not static_dir.exists(): return
+    if not static_dir.exists():
+        return
     for p in static_dir.rglob("*.*"):
         if p.is_file():
             rel = str(p.relative_to(static_dir)).replace("\\", "/")
             asset_hash[rel] = _hash_file(p)
-
 
 
 def register_asset_hooks(app):

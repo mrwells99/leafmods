@@ -1,1 +1,3 @@
-from leafmods.db import get_db_connection as get_db_connection
+from leafmods.db import get_db_connection
+
+__all__ = ["get_db_connection"]

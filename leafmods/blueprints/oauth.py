@@ -1,14 +1,15 @@
+import os
+import secrets
+
+from flask import Blueprint, flash, redirect, session, url_for
+from flask_dance.contrib.github import github, make_github_blueprint
+from flask_dance.contrib.google import google, make_google_blueprint
+from flask_login import login_user
+
 from leafmods.db import get_db
 from leafmods.extensions import bcrypt
 from leafmods.models import User
-from leafmods.utils import slugify, ensure_unique_username
-from flask_dance.contrib.google import make_google_blueprint, google
-from flask_dance.contrib.github import make_github_blueprint, github
-from flask import Blueprint
-from flask import redirect, url_for, session, flash
-from flask_login import login_user
-import os
-import secrets
+from leafmods.utils import ensure_unique_username, slugify
 
 
 bp = Blueprint("oauth", __name__)

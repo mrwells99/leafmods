@@ -1,9 +1,8 @@
+from flask import Blueprint, current_app, jsonify, request
+from flask_login import current_user
+
 from leafmods.db import get_db
 from leafmods.services.analytics import track
-from flask import Blueprint
-from flask import request, jsonify
-from flask_login import current_user
-from flask import current_app
 
 
 bp = Blueprint("search", __name__)
@@ -13,10 +12,10 @@ bp = Blueprint("search", __name__)
 def search():
     query = request.args.get('q')
     game_id = request.args.get('game_id')  # Optional game filter
-    
+
     if not query:
         return jsonify({'games': [], 'mods': []})
-    
+
     try:
         query = query.lower()
         with get_db() as (_, cursor):
@@ -61,12 +60,12 @@ def search():
             for mod in mods:
                 mod['is_bookmarked'] = mod['id'] in bookmarked_mods
 
-        
+
         # Analytics tracking
         track("search", extra={"q": query, "n": len(games) + len(mods)})
-        
+
         return jsonify({'games': games, 'mods': mods})
-        
+
     except Exception:
         current_app.logger.exception("Search failed")
         return jsonify({"error": "Search failed"}), 500

@@ -1,11 +1,10 @@
+import bleach
+from flask import Blueprint, current_app, flash, jsonify, redirect, request, url_for
+from flask_login import current_user, login_required
+
 from leafmods.db import get_db
 from leafmods.services import moderation
 from leafmods.utils import _wants_json
-from flask import Blueprint
-from flask import request, redirect, url_for, flash, jsonify
-from flask_login import login_required, current_user
-import bleach
-from flask import current_app
 
 
 bp = Blueprint("social", __name__)
@@ -15,17 +14,17 @@ bp = Blueprint("social", __name__)
 @login_required
 def post_comment(mod_id):
     raw = request.form.get("comment", "").strip()
-    
+
     if not raw:
         if _wants_json():
             return jsonify({"ok": False, "error": "Comment cannot be empty."}), 400
         flash("Comment cannot be empty.", "warning")
         return redirect(url_for("mods.mod_page", mod_id=mod_id) + "#comments")
-    
+
     content = bleach.clean(raw, tags=[], attributes={}, strip=True)
     content = content.replace('\n', '<br>')
     content = content.replace('\r\n', '<br>')
-    
+
     ok_clean, reason = moderation.is_comment_clean(content)
     if not ok_clean:
         if _wants_json():
@@ -44,8 +43,8 @@ def post_comment(mod_id):
             )
             conn.commit()
             current_app.logger.info(f"Comment inserted for mod {mod_id}")
-        
-    except Exception as e:
+
+    except Exception:
         current_app.logger.exception("Failed to insert comment")
         msg = "Couldn't post comment. Try again."
         if _wants_json():
@@ -94,7 +93,7 @@ def toggle_game_bookmark(game_id):
     with get_db() as (conn, cursor):
 
         # Check if already bookmarked
-        cursor.execute("SELECT id FROM game_bookmarks WHERE user_id = %s AND game_id = %s", 
+        cursor.execute("SELECT id FROM game_bookmarks WHERE user_id = %s AND game_id = %s",
                        (current_user.id, game_id))
         bookmark = cursor.fetchone()
 
@@ -105,17 +104,17 @@ def toggle_game_bookmark(game_id):
             flash("Game removed from bookmarks", "info")
         else:
             # Add bookmark
-            cursor.execute("INSERT INTO game_bookmarks (user_id, game_id) VALUES (%s, %s)", 
+            cursor.execute("INSERT INTO game_bookmarks (user_id, game_id) VALUES (%s, %s)",
                            (current_user.id, game_id))
             bookmarked = True
             flash("Game bookmarked!", "success")
 
         conn.commit()
-    
+
     # Return JSON for AJAX calls, otherwise redirect
     if request.headers.get('Content-Type') == 'application/json' or request.is_json:
         return jsonify({"bookmarked": bookmarked})
-    
+
     return redirect(request.referrer or url_for('mods.mods', game_id=game_id))
 
 @bp.route('/bookmark_mod/<int:mod_id>', methods=['POST'])
@@ -124,7 +123,7 @@ def toggle_mod_bookmark(mod_id):
     """Toggle bookmark status for a mod"""
     with get_db() as (conn, cursor):
 
-        cursor.execute("SELECT id FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s", 
+        cursor.execute("SELECT id FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s",
                        (current_user.id, mod_id))
         bookmark = cursor.fetchone()
 
@@ -133,14 +132,14 @@ def toggle_mod_bookmark(mod_id):
             bookmarked = False
             flash("Mod removed from bookmarks", "info")
         else:
-            cursor.execute("INSERT INTO mod_bookmarks (user_id, mod_id) VALUES (%s, %s)", 
+            cursor.execute("INSERT INTO mod_bookmarks (user_id, mod_id) VALUES (%s, %s)",
                            (current_user.id, mod_id))
             bookmarked = True
             flash("Mod bookmarked!", "success")
 
         conn.commit()
-    
+
     if request.headers.get('Content-Type') == 'application/json' or request.is_json:
         return jsonify({"bookmarked": bookmarked})
-    
+
     return redirect(request.referrer or url_for('mods.mod_page', mod_id=mod_id))

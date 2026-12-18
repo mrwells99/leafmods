@@ -1,7 +1,7 @@
-from leafmods.db import get_db
 from flask_login import UserMixin
 
 from .extensions import login_manager
+from leafmods.db import get_db
 
 
 class User(UserMixin):
@@ -10,7 +10,6 @@ class User(UserMixin):
         self.username = username
         self.email = email
         self.is_admin = is_admin
-
 
 
 @login_manager.user_loader

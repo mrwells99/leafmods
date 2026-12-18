@@ -1,18 +1,32 @@
+import datetime as dt
+import hashlib
+import os
+import re
+
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask_login import current_user, login_required, login_user, logout_user
+
 from leafmods.db import get_db
 from leafmods.extensions import bcrypt, limiter
 from leafmods.models import User
-from leafmods.services import email as email_service, captcha
-from leafmods.services.email import BASE_URL, SITE_NAME, make_verification_token, send_verification_email_pending
+from leafmods.services import captcha, email as email_service
 from leafmods.services.analytics import track
+from leafmods.services.email import (
+    BASE_URL,
+    make_verification_token,
+    send_verification_email_pending,
+    SITE_NAME,
+)
 from leafmods.utils import is_strong_password
-from flask import Blueprint
-from flask import render_template, request, redirect, url_for, session, flash
-from flask_login import login_user, login_required, logout_user, current_user
-import os
-import re
-import hashlib
-import datetime as dt
-from flask import current_app
 
 
 bp = Blueprint("auth", __name__)
@@ -241,13 +255,13 @@ def forgot_password():
     """Password reset request - for logged-out users"""
     if request.method == "GET":
         return render_template("forgot_password.html")
-    
+
     email = (request.form.get("email") or "").strip().lower()
-    
+
     if not re.match(r"^[^@]+@[^@]+\.[^@]+$", email):
         flash("Please enter a valid email address.", "danger")
         return redirect(url_for("auth.forgot_password"))
-    
+
     with get_db() as (conn, cur):
         cur.execute("SELECT id, username, email FROM users WHERE email=%s", (email,))
         user = cur.fetchone()
@@ -258,7 +272,7 @@ def forgot_password():
         if user:
             # Generate reset token using your existing function
             raw_token, token_hash = make_verification_token()
-            expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
+            expires = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) + dt.timedelta(hours=2)
 
             cur.execute(
                 "UPDATE users SET password_reset_hash=%s, password_reset_expires=%s WHERE id=%s",
@@ -287,17 +301,17 @@ def reset_password():
     """Handle password reset with token"""
     uid = request.args.get("uid", type=int)
     token = request.args.get("token", type=str)
-    
+
     if not uid or not token:
         flash("Invalid password reset link.", "danger")
         return redirect(url_for("auth.login"))
-    
+
     # Verify token
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     with get_db() as (conn, cur):
 
         cur.execute(
-            "SELECT id, username, email, password_reset_hash, password_reset_expires FROM users WHERE id=%s", 
+            "SELECT id, username, email, password_reset_hash, password_reset_expires FROM users WHERE id=%s",
             (uid,)
         )
         user = cur.fetchone()
@@ -310,7 +324,7 @@ def reset_password():
             flash("Invalid password reset token.", "danger")
             return redirect(url_for("auth.login"))
 
-        if user.get("password_reset_expires") and dt.datetime.utcnow() > user["password_reset_expires"]:
+        if user.get("password_reset_expires") and dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) > user["password_reset_expires"]:
             flash("Password reset link has expired.", "danger")
             return redirect(url_for("auth.forgot_password"))
 
@@ -336,7 +350,7 @@ def reset_password():
             (new_hash, uid)
         )
         conn.commit()
-    
+
     flash("Your password has been reset successfully! You can now log in.", "success")
     return redirect(url_for("auth.login"))
 
@@ -346,11 +360,11 @@ def change_password():
     """Send password reset email to logged-in user (same secure flow)"""
     if request.method == "GET":
         return render_template("change_password_request.html")
-    
+
     # Generate reset token for current user
     raw_token, token_hash = make_verification_token()
-    expires = dt.datetime.utcnow() + dt.timedelta(hours=2)
-    
+    expires = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) + dt.timedelta(hours=2)
+
     with get_db() as (conn, cur):
         cur.execute("SELECT email, username FROM users WHERE id=%s", (current_user.id,))
         user = cur.fetchone()
@@ -360,7 +374,7 @@ def change_password():
             (token_hash, expires, current_user.id)
         )
         conn.commit()
-    
+
     # Send email
     reset_link = f"{BASE_URL}/reset-password?uid={current_user.id}&token={raw_token}"
     subject = f"Change your {SITE_NAME} password"
@@ -369,17 +383,17 @@ def change_password():
         username=user['username'],
         reset_link=reset_link,
     )
-    
+
     # Add debug logging
     current_app.logger.info(f"MAILJET_API_KEY present: {bool(os.getenv('MAILJET_API_KEY'))}")
     current_app.logger.info(f"BASE_URL: {BASE_URL}")
-    
+
     send_success = email_service.send_email(user["email"], subject, html_body, f"Change password: {reset_link}")
     current_app.logger.info(f"Email send attempt - Success: {send_success}")
-    
+
     if send_success:
         flash("We've sent you an email with a link to change your password.", "success")
     else:
         flash("Error sending email. Try again later.", "danger")
-    
+
     return redirect(url_for("account.account"))

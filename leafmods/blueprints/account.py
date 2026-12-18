@@ -1,8 +1,8 @@
+from flask import abort, Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+
 from leafmods.db import get_db
 from leafmods.utils import is_valid_support_link
-from flask import Blueprint
-from flask import render_template, request, redirect, url_for, flash, abort
-from flask_login import login_required, current_user
 
 
 bp = Blueprint("account", __name__)
@@ -49,22 +49,22 @@ def user_profile(username):
 @login_required
 def set_kofi_link():
     link = (request.form.get('kofi_link') or '').strip()
-    
-    print(f"DEBUG - Received Ko-fi link: '{link}'")  # Debug
-    print(f"DEBUG - User ID: {current_user.id}")     # Debug
-    
+
+    current_app.logger.debug(f"DEBUG - Received Ko-fi link: '{link}'")
+    current_app.logger.debug(f"DEBUG - User ID: {current_user.id}")
+
     if link and not is_valid_support_link(link):
-        print("DEBUG - Invalid link")  # Debug
+        current_app.logger.debug("DEBUG - Invalid link")
         flash("Unsupported link. Use Ko-fi / Patreon / BMC / Gumroad / PayPal.", "danger")
         return redirect(url_for('account.account'))
-    
+
     with get_db() as (conn, cur):
-        print(f"DEBUG - About to execute UPDATE with link='{link}' and user_id={current_user.id}")  # Debug
+        current_app.logger.debug(f"DEBUG - About to execute UPDATE with link='{link}' and user_id={current_user.id}")
         cur.execute("UPDATE users SET kofi_link=%s WHERE id=%s", (link, current_user.id))
         rows_affected = cur.rowcount
-        print(f"DEBUG - Rows affected: {rows_affected}")  # Debug
+        current_app.logger.debug(f"DEBUG - Rows affected: {rows_affected}")
         conn.commit()
-    
+
     flash("Ko-fi link updated!", "success")
     return redirect(url_for('account.account'))
 
@@ -125,6 +125,6 @@ def bookmarks():
     """, (current_user.id,))
         bookmarked_mods = cursor.fetchall()
 
-    return render_template("bookmarks.html", 
-                         bookmarked_games=bookmarked_games, 
+    return render_template("bookmarks.html",
+                         bookmarked_games=bookmarked_games,
                          bookmarked_mods=bookmarked_mods)

@@ -1,6 +1,6 @@
+import os
 from contextlib import closing, contextmanager
 
-import os
 import mysql.connector
 
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")

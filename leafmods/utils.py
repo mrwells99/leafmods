@@ -1,9 +1,11 @@
-from leafmods.db import get_db
-from flask import request, abort
-from flask_login import current_user
 import re
 import unicodedata
 from urllib.parse import urlparse
+
+from flask import abort, request
+from flask_login import current_user
+
+from leafmods.db import get_db
 
 
 SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com", "paypal.me", "paypal.com"]

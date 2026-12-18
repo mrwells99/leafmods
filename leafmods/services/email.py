@@ -1,10 +1,12 @@
-from leafmods.db import get_db
-import requests
-import os
-import hashlib
-import secrets
 import datetime as dt
+import hashlib
+import os
+import secrets
+
+import requests
 from flask import current_app, render_template
+
+from leafmods.db import get_db
 
 
 SMTP_HOST = os.getenv("SMTP_HOST")
@@ -18,17 +20,17 @@ SITE_NAME = os.getenv("SITE_NAME", "LeafMods")
 def send_email_mailjet_api(to_addr: str, subject: str, html_body: str, text_body: str = None,
                           reply_to: str = "no.reply@leafmods.com") -> bool:
     """Send email via Mailjet HTTP API - no SMTP ports needed"""
-    
+
     api_key = os.getenv("MAILJET_API_KEY")
     secret_key = os.getenv("MAILJET_SECRET_KEY")
-    
+
     if not api_key or not secret_key:
         current_app.logger.error("❌ Mailjet API keys not set!")
         return False
-    
+
     try:
         current_app.logger.info(f"🔄 Sending email via Mailjet API to {to_addr}")
-        
+
         payload = {
             "Messages": [
                 {
@@ -52,21 +54,21 @@ def send_email_mailjet_api(to_addr: str, subject: str, html_body: str, text_body
                 }
             ]
         }
-        
+
         response = requests.post(
             "https://api.mailjet.com/v3.1/send",
             json=payload,
             auth=(api_key, secret_key),
             timeout=30
         )
-        
+
         if response.status_code == 200:
             current_app.logger.info("✅ Email sent successfully via Mailjet API!")
             return True
         else:
             current_app.logger.error(f"❌ Mailjet API error: {response.status_code} - {response.text}")
             return False
-            
+
     except Exception as e:
         current_app.logger.error(f"❌ Error sending email via Mailjet: {e}")
         return False
@@ -84,7 +86,7 @@ def verification_link_pending(pending_id: int, raw_token: str):
 
 def send_verification_email_pending(pending_row) -> bool:
     raw, hashed = make_verification_token()
-    now = dt.datetime.utcnow()
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     expires = now + dt.timedelta(hours=24)
 
     with get_db() as (conn, cur):

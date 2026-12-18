@@ -1,6 +1,7 @@
-from b2sdk.v2 import InMemoryAccountInfo, B2Api
 import os
 import traceback
+
+from b2sdk.v2 import B2Api, InMemoryAccountInfo
 from flask import current_app
 
 
@@ -12,7 +13,6 @@ B2_BUCKET_NAME = os.getenv("B2_BUCKET_NAME", "leafmods-mods")
 B2_PUBLIC_URL = os.getenv(
     "B2_PUBLIC_URL", f"https://cdn.leafmods.com/file/{B2_BUCKET_NAME}"
 )
-
 
 
 def upload_to_b2(local_path, remote_path):
@@ -28,7 +28,7 @@ def upload_to_b2(local_path, remote_path):
         bucket = b2_api.get_bucket_by_name(B2_BUCKET_NAME)
         with open(local_path, "rb") as f:
             data = f.read()
-        info = bucket.upload_bytes(data, remote_path)
+        bucket.upload_bytes(data, remote_path)
         return f"{B2_PUBLIC_URL}/{remote_path}"
     except Exception as e:
         current_app.logger.error("❌ B2 upload failed: %s", e)

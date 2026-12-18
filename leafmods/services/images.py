@@ -1,11 +1,11 @@
-from leafmods.services import storage
-from PIL import Image, ImageOps
 import os
 import tempfile
 import traceback
+
+from PIL import Image, ImageOps
 from flask import current_app
 
-
+from leafmods.services import storage
 
 
 def save_web_images(file_storage, out_remote_prefix):

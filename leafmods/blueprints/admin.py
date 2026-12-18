@@ -1,8 +1,8 @@
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask_login import login_required
+
 from leafmods.db import get_db
 from leafmods.utils import admin_required
-from flask import Blueprint
-from flask import render_template, request, redirect, url_for, flash
-from flask_login import login_required
 
 
 bp = Blueprint("admin", __name__)

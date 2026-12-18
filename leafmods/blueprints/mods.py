@@ -1,18 +1,30 @@
+import os
+import secrets
+import tempfile
+import traceback
+
+import bleach
+from flask import (
+    abort,
+    Blueprint,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
+from flask_login import current_user, login_required
+from werkzeug.utils import secure_filename
+
 from leafmods.db import get_db
 from leafmods.extensions import limiter
-from leafmods.services import scanning, storage, images
+from leafmods.services import images, scanning, storage
 from leafmods.services.analytics import track
 from leafmods.utils import slugify
-from flask import Blueprint
-from flask import render_template, request, redirect, url_for, session, flash, jsonify, abort, send_from_directory
-from flask_login import login_required, current_user
-from werkzeug.utils import secure_filename
-import os
-import tempfile
-import bleach
-import traceback
-import secrets
-from flask import current_app
 
 
 bp = Blueprint("mods", __name__)
@@ -281,7 +293,7 @@ def mod_page(mod_id):
         mod["gallery"] = [row["image_url"] for row in gallery_rows]
 
     game = {"id": mod["game_id"], "name": mod["game_name"]}
-    
+
     track("view", mod_id=mod_id, game_id=mod["game_id"])
     return render_template("mod_page.html",
                           mod=mod,
@@ -308,7 +320,7 @@ def download_mod(mod_id):
     ua = (request.headers.get("User-Agent") or "").lower()
     if any(bad in ua for bad in ("python-requests", "curl", "wget")):
         abort(403)
-    
+
     # Get mod from database
     with get_db() as (conn, cursor):
         cursor.execute("SELECT * FROM mods WHERE id=%s", (mod_id,))
@@ -320,11 +332,11 @@ def download_mod(mod_id):
         # Update download count
         cursor.execute("UPDATE mods SET downloads = downloads + 1 WHERE id=%s", (mod_id,))
         conn.commit()
-    
+
     # Analytics tracking
     uid = current_user.id if current_user.is_authenticated else None
     track("download", user_id=uid, mod_id=mod["id"], game_id=mod["game_id"])
-    
+
     # Redirect to file
     return redirect(mod["file_url"])
 

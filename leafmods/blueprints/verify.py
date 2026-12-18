@@ -1,16 +1,31 @@
+import datetime as dt
+import hashlib
+import re
+
+from flask import (
+    Blueprint,
+    flash,
+    redirect,
+    render_template,
+    render_template_string,
+    request,
+    session,
+    url_for,
+)
+from flask_login import current_user, login_required, login_user
+from jinja2 import TemplateNotFound
+
 from leafmods.db import get_db
 from leafmods.extensions import limiter
 from leafmods.models import User
 from leafmods.services import email
-from leafmods.services.email import BASE_URL, SITE_NAME, make_verification_token, send_verification_email_pending
-from leafmods.utils import mask_email, ensure_unique_username
-from flask import Blueprint
-from flask import render_template, render_template_string, request, redirect, url_for, session, flash
-from flask_login import login_user, login_required, current_user
-import re
-import hashlib
-import datetime as dt
-from jinja2 import TemplateNotFound
+from leafmods.services.email import (
+    BASE_URL,
+    make_verification_token,
+    send_verification_email_pending,
+    SITE_NAME,
+)
+from leafmods.utils import ensure_unique_username, mask_email
 
 
 bp = Blueprint("verify", __name__)
@@ -63,7 +78,7 @@ def resend_pending():
 
         # simple per-email throttle: require 5 minutes between sends
         last_sent = pending.get("sent_at")
-        if last_sent and (dt.datetime.utcnow() - last_sent).total_seconds() < 300:
+        if last_sent and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_sent).total_seconds() < 300:
             flash("Please wait a few minutes before requesting another email.")
             return redirect(url_for("verify.verify_sent", email=email))
 
@@ -91,7 +106,7 @@ def verify_pending():
             flash("Invalid verification token.")
             return redirect(url_for("auth.login"))
 
-        if pending.get("expires_at") and dt.datetime.utcnow() > pending["expires_at"]:
+        if pending.get("expires_at") and dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) > pending["expires_at"]:
             flash("Verification link has expired. Please resend a new one.")
             return redirect(url_for("verify.verify_sent", email=pending["email"]))
 
@@ -145,13 +160,13 @@ def resend_verification():
         # throttle per-user 5 minutes
         cur.execute("SELECT last_verification_resent_at FROM users WHERE id=%s", (current_user.id,))
         last = cur.fetchone()["last_verification_resent_at"]
-        if last and (dt.datetime.utcnow() - last).total_seconds() < 300:
+        if last and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last).total_seconds() < 300:
             flash("Please wait a few minutes before requesting another email.")
             return redirect(url_for("account.account"))
 
         # generate token on users table (legacy scheme)
         raw, hashed = make_verification_token()
-        now = dt.datetime.utcnow()
+        now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
         expires = now + dt.timedelta(hours=24)
         cur.execute(
             """
@@ -198,7 +213,7 @@ def verify_legacy_user_flow():
             flash("Invalid verification token.")
             return redirect(url_for("auth.login"))
 
-        if user["email_verification_expires_at"] and dt.datetime.utcnow() > user["email_verification_expires_at"]:
+        if user["email_verification_expires_at"] and dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) > user["email_verification_expires_at"]:
             flash("Verification link has expired. Please resend a new one.")
             return redirect(url_for("account.account"))
 
