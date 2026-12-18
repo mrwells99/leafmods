@@ -406,7 +406,17 @@ def load_user(user_id):
 # Utilities
 # ---------------------------
 SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com", "paypal.me", "paypal.com"]
-def is_valid_support_link(url): return any(d in url for d in SUPPORTED_DOMAINS)
+def is_valid_support_link(url):
+    if "\\" in url:
+        return False
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and bool(host) and any(
+        host == domain or host.endswith("." + domain) for domain in SUPPORTED_DOMAINS
+    )
 
 @app.errorhandler(413)
 def too_large(e): return "File is too large", 413

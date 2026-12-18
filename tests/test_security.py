@@ -103,3 +103,16 @@ def test_edit_zip_validation(logged_in_client, app_module, monkeypatch, db, prob
             "file_url": "https://files.example.test/replacement.zip",
             "file_hash": digest,
         }
+
+
+@pytest.mark.parametrize(("url", "valid"), [
+    ("javascript:alert(1)//ko-fi.com", False),
+    ("https://evil.com/?ko-fi.com", False),
+    ("https://ko-fi.com.evil.com", False),
+    ("https://evil.com\\@ko-fi.com/name", False),
+    ("http://ko-fi.com/name", False),
+    ("https://ko-fi.com/name", True),
+    ("https://www.patreon.com/name", True),
+])
+def test_support_link_requires_https_and_allowed_host(app_module, url, valid):
+    assert app_module.is_valid_support_link(url) is valid
