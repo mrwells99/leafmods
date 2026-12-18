@@ -34,7 +34,7 @@
     </div>
   </header>
     {% if current_user.is_authenticated %}
-      <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="floating-bookmark-form">
+      <form method="POST" action="{{ url_for('social.toggle_mod_bookmark', mod_id=mod.id) }}" class="floating-bookmark-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if mod_bookmarked %}
           <button type="submit" class="floating-bookmark-btn bookmarked" title="Remove from bookmarks">🔖</button>
@@ -74,7 +74,7 @@
       <p><strong>Downloads:</strong> {{ mod.downloads }}</p>
       <div class="like-row">
         <span>Likes: {{ mod.upvotes or 0 }}</span>
-        <form method="POST" action="{{ url_for('toggle_mod_like', mod_id=mod.id) }}" class="like-inline-form">
+        <form method="POST" action="{{ url_for('social.toggle_mod_like', mod_id=mod.id) }}" class="like-inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if user_liked_mod %}
             <button type="submit" class="like-inline-btn liked" title="You liked this mod">👍</button>
@@ -129,7 +129,7 @@
         </div>
         <!-- Use |safe to render <br> tags, since we sanitized the content server-side -->
         <div class="comment-body">{{ c.comment|safe }}</div>
-        <form method="POST" action="{{ url_for('toggle_comment_like', comment_id=c.id) }}" class="like-form">
+        <form method="POST" action="{{ url_for('social.toggle_comment_like', comment_id=c.id) }}" class="like-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if c.id in liked_comments %}
             <button type="submit" class="like-btn liked" title="You liked this">👍 {{ c.likes }}</button>
@@ -144,7 +144,7 @@
   </div>
 
   {% if current_user.is_authenticated %}
-  <form method="POST" action="{{ url_for('post_comment', mod_id=mod.id) }}" class="comment-form">
+  <form method="POST" action="{{ url_for('social.post_comment', mod_id=mod.id) }}" class="comment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea 
       name="comment" 

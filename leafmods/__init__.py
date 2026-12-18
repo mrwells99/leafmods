@@ -58,6 +58,8 @@ def create_app():
     app.register_blueprint(search_bp)
     from .blueprints.account import bp as account_bp
     app.register_blueprint(account_bp)
+    from .blueprints.social import bp as social_bp
+    app.register_blueprint(social_bp)
     app.before_request(_debug_auth_cookies)
     app.before_request(_log_posts)
     app.register_error_handler(CSRFError, handle_csrf_error)

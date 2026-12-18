@@ -53,7 +53,7 @@
                   <div class="download-badge absolute">{{ game.total_downloads or 0 }}⬇</div>
                 </a>
                 <div class="bookmark-actions">
-                  <form method="POST" action="{{ url_for('toggle_game_bookmark', game_id=game.id) }}" class="bookmark-form">
+                  <form method="POST" action="{{ url_for('social.toggle_game_bookmark', game_id=game.id) }}" class="bookmark-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="remove-bookmark-btn" title="Remove bookmark">🗑️</button>
                   </form>
@@ -96,7 +96,7 @@
                   </div>
                 </a>
                 <div class="bookmark-actions">
-                  <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="bookmark-form">
+                  <form method="POST" action="{{ url_for('social.toggle_mod_bookmark', mod_id=mod.id) }}" class="bookmark-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="remove-bookmark-btn" title="Remove bookmark">🗑️</button>
                   </form>

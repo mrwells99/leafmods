@@ -1,9 +1,9 @@
 from leafmods.extensions import bcrypt, limiter
 from leafmods.models import User
-from leafmods.services import email as email_service, scanning, storage, images, captcha, moderation
+from leafmods.services import email as email_service, scanning, storage, images, captcha
 from leafmods.services.email import BASE_URL, SITE_NAME, make_verification_token, send_verification_email_pending
 from leafmods.services.analytics import track
-from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username, _wants_json, admin_required
+from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username, admin_required
 from flask_dance.contrib.google import make_google_blueprint, google
 from flask_dance.contrib.github import make_github_blueprint, github
 from flask import Blueprint
@@ -40,60 +40,6 @@ def get_mod(mod_id):
     mod = cursor.fetchone()
     conn.close()
     return mod
-
-@login_required
-def post_comment(mod_id):
-    from db import get_db_connection
-    raw = request.form.get("comment", "").strip()
-    
-    if not raw:
-        if _wants_json():
-            return jsonify({"ok": False, "error": "Comment cannot be empty."}), 400
-        flash("Comment cannot be empty.", "warning")
-        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
-    
-    content = bleach.clean(raw, tags=[], attributes={}, strip=True)
-    content = content.replace('\n', '<br>')
-    content = content.replace('\r\n', '<br>')
-    
-    ok_clean, reason = moderation.is_comment_clean(content)
-    if not ok_clean:
-        if _wants_json():
-            return jsonify({"ok": False, "error": reason}), 400
-        flash(reason, "warning")
-        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
-
-    try:
-        conn = get_db_connection()
-        cur = conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO mod_comments (mod_id, user_id, comment, created_at, likes)
-            VALUES (%s, %s, %s, NOW(), 0)
-            """,
-            (mod_id, current_user.id, content),
-        )
-        conn.commit()
-        current_app.logger.info(f"Comment inserted for mod {mod_id}")
-        
-    except Exception as e:
-        current_app.logger.exception("Failed to insert comment")
-        msg = "Couldn't post comment. Try again."
-        if _wants_json():
-            return jsonify({"ok": False, "error": msg}), 500
-        flash(msg, "danger")
-        return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
-    finally:
-        try:
-            cur.close()
-            conn.close()
-        except Exception:
-            pass
-
-    if _wants_json():
-        return jsonify({"ok": True, "message": "Comment posted."}), 201
-    flash("Comment posted!", "success")
-    return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
 @verify_bp.route("/verify-sent")
 def verify_sent():
@@ -1041,40 +987,6 @@ def edit_mod(mod_id):
     return redirect(url_for("account.account"))
 
 @login_required
-def toggle_mod_like(mod_id):
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT id FROM mod_votes WHERE mod_id=%s AND user_id=%s", (mod_id, current_user.id))
-    vote = cursor.fetchone()
-    if vote:
-        cursor.execute("DELETE FROM mod_votes WHERE id=%s", (vote["id"],))
-        cursor.execute("UPDATE mods SET upvotes = upvotes - 1 WHERE id=%s AND upvotes > 0", (mod_id,))
-    else:
-        cursor.execute("INSERT INTO mod_votes (mod_id, user_id) VALUES (%s,%s)", (mod_id, current_user.id))
-        cursor.execute("UPDATE mods SET upvotes = upvotes + 1 WHERE id=%s", (mod_id,))
-    conn.commit()
-    conn.close()
-    return redirect(request.referrer or url_for("mod_page", mod_id=mod_id))
-
-@login_required
-def toggle_comment_like(comment_id):
-    from db import get_db_connection
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT id FROM comment_votes WHERE comment_id=%s AND user_id=%s", (comment_id, current_user.id))
-    vote = cursor.fetchone()
-    if vote:
-        cursor.execute("DELETE FROM comment_votes WHERE id=%s", (vote["id"],))
-        cursor.execute("UPDATE mod_comments SET likes = likes - 1 WHERE id=%s AND likes > 0", (comment_id,))
-    else:
-        cursor.execute("INSERT INTO comment_votes (comment_id, user_id) VALUES (%s,%s)", (comment_id, current_user.id))
-        cursor.execute("UPDATE mod_comments SET likes = likes + 1 WHERE id=%s", (comment_id,))
-    conn.commit()
-    conn.close()
-    return redirect(request.referrer or url_for("home"))
-
-@login_required
 @admin_required
 def admin_panel():
     from db import get_db_connection
@@ -1345,70 +1257,7 @@ def change_password():
     
     return redirect(url_for("account.account"))
 
-@login_required
-def toggle_game_bookmark(game_id):
-    from db import get_db_connection
-    """Toggle bookmark status for a game"""
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    
-    # Check if already bookmarked
-    cursor.execute("SELECT id FROM game_bookmarks WHERE user_id = %s AND game_id = %s", 
-                   (current_user.id, game_id))
-    bookmark = cursor.fetchone()
-    
-    if bookmark:
-        # Remove bookmark
-        cursor.execute("DELETE FROM game_bookmarks WHERE id = %s", (bookmark["id"],))
-        bookmarked = False
-        flash("Game removed from bookmarks", "info")
-    else:
-        # Add bookmark
-        cursor.execute("INSERT INTO game_bookmarks (user_id, game_id) VALUES (%s, %s)", 
-                       (current_user.id, game_id))
-        bookmarked = True
-        flash("Game bookmarked!", "success")
-    
-    conn.commit()
-    conn.close()
-    
-    # Return JSON for AJAX calls, otherwise redirect
-    if request.headers.get('Content-Type') == 'application/json' or request.is_json:
-        return jsonify({"bookmarked": bookmarked})
-    
-    return redirect(request.referrer or url_for('mods', game_id=game_id))
-
-@login_required
-def toggle_mod_bookmark(mod_id):
-    from db import get_db_connection
-    """Toggle bookmark status for a mod"""
-    conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-
-    cursor.execute("SELECT id FROM mod_bookmarks WHERE user_id = %s AND mod_id = %s", 
-                   (current_user.id, mod_id))
-    bookmark = cursor.fetchone()
-    
-    if bookmark:
-        cursor.execute("DELETE FROM mod_bookmarks WHERE id = %s", (bookmark["id"],))
-        bookmarked = False
-        flash("Mod removed from bookmarks", "info")
-    else:
-        cursor.execute("INSERT INTO mod_bookmarks (user_id, mod_id) VALUES (%s, %s)", 
-                       (current_user.id, mod_id))
-        bookmarked = True
-        flash("Mod bookmarked!", "success")
-    
-    conn.commit()
-    conn.close()
-    
-    if request.headers.get('Content-Type') == 'application/json' or request.is_json:
-        return jsonify({"bookmarked": bookmarked})
-    
-    return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
-
 def register_routes(app):
-    app.add_url_rule('/mod/<int:mod_id>/comment', view_func=post_comment, methods=['POST'])
     app.add_url_rule('/', view_func=home)
     app.add_url_rule('/img/games/<path:filename>', view_func=game_images)
     app.add_url_rule('/login', view_func=login, methods=['GET', 'POST'])
@@ -1421,8 +1270,6 @@ def register_routes(app):
     app.add_url_rule('/mods/<int:game_id>/<int:mod_id>/download', view_func=download_page)
     app.add_url_rule('/download/<int:mod_id>', view_func=download_mod)
     app.add_url_rule('/edit/<int:mod_id>', view_func=edit_mod, methods=['GET', 'POST'])
-    app.add_url_rule('/mod/<int:mod_id>/like', view_func=toggle_mod_like, methods=['POST'])
-    app.add_url_rule('/comment/<int:comment_id>/like', view_func=toggle_comment_like, methods=['POST'])
     app.add_url_rule('/admin', view_func=admin_panel, methods=['GET'])
     app.add_url_rule('/admin/delete_mod/<int:mod_id>', view_func=delete_mod, methods=['POST'])
     app.add_url_rule('/admin/delete_comment/<int:comment_id>', view_func=delete_comment, methods=['POST'])
@@ -1432,8 +1279,6 @@ def register_routes(app):
     app.add_url_rule('/forgot-password', view_func=forgot_password, methods=['GET', 'POST'])
     app.add_url_rule('/reset-password', view_func=reset_password, methods=['GET', 'POST'])
     app.add_url_rule('/change-password', view_func=change_password, methods=['GET', 'POST'])
-    app.add_url_rule('/bookmark_game/<int:game_id>', view_func=toggle_game_bookmark, methods=['POST'])
-    app.add_url_rule('/bookmark_mod/<int:mod_id>', view_func=toggle_mod_bookmark, methods=['POST'])
     app.register_blueprint(verify_bp)
 
 def register_oauth(app):
