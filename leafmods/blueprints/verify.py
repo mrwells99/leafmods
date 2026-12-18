@@ -61,7 +61,7 @@ def resend_pending():
     if not pending:
         conn.close()
         flash("No pending signup found for that email. Register again.", "warning")
-        return redirect(url_for("register"))
+        return redirect(url_for("auth.register"))
 
     # simple per-email throttle: require 5 minutes between sends
     last_sent = pending.get("sent_at")
@@ -82,7 +82,7 @@ def verify_pending():
     raw = request.args.get("token", type=str)
     if not pid or not raw:
         flash("Invalid verification link.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     token_hash = hashlib.sha256(raw.encode()).hexdigest()
     conn = get_db_connection()
@@ -92,12 +92,12 @@ def verify_pending():
     if not pending or not pending.get("token_hash"):
         conn.close()
         flash("Invalid or already used verification link.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     if pending["token_hash"] != token_hash:
         conn.close()
         flash("Invalid verification token.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     if pending.get("expires_at") and dt.datetime.utcnow() > pending["expires_at"]:
         conn.close()
@@ -207,7 +207,7 @@ def verify_legacy_user_flow():
     raw = request.args.get("token", type=str)
     if not uid or not raw:
         flash("Invalid verification link.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     token_hash = hashlib.sha256(raw.encode()).hexdigest()
     conn = get_db_connection()
@@ -220,12 +220,12 @@ def verify_legacy_user_flow():
     if not user or not user["email_verification_hash"]:
         conn.close()
         flash("Invalid or already used verification link.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     if user["email_verification_hash"] != token_hash:
         conn.close()
         flash("Invalid verification token.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     if user["email_verification_expires_at"] and dt.datetime.utcnow() > user["email_verification_expires_at"]:
         conn.close()

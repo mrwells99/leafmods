@@ -50,7 +50,7 @@ def create_app():
     csrf.exempt(beacon_bp)
     bcrypt.init_app(app)
     login_manager.init_app(app)
-    login_manager.login_view = "login"
+    login_manager.login_view = "auth.login"
 
     _legacy.register_routes(app)
     from .blueprints.search import bp as search_bp
@@ -67,6 +67,8 @@ def create_app():
     register_oauth(app)
     from .blueprints.verify import bp as verify_bp
     app.register_blueprint(verify_bp)
+    from .blueprints.auth import bp as auth_bp
+    app.register_blueprint(auth_bp)
     app.before_request(_debug_auth_cookies)
     app.before_request(_log_posts)
     app.register_error_handler(CSRFError, handle_csrf_error)
@@ -77,7 +79,7 @@ def create_app():
 
 
 def _debug_auth_cookies():
-    if request.endpoint in {"login", "register"} and request.method in {"GET","POST"}:
+    if request.endpoint in {"auth.login", "auth.register"} and request.method in {"GET","POST"}:
         current_app.logger.info(
             f"🍪 session cookie present? {'session' in request.cookies} "
             f"scheme={request.scheme} host={request.host} "
@@ -111,7 +113,7 @@ def too_large(e): return "File is too large", 413
 
 
 def add_header(response):
-    if request.endpoint in {"login", "register", "verify.verify_sent"}:
+    if request.endpoint in {"auth.login", "auth.register", "verify.verify_sent"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
     elif "static" in request.path:

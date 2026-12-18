@@ -18,21 +18,21 @@ def google_login():
     from db import get_db_connection
     if not google.authorized:
         flash("Google auth failed.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
     resp = google.get("/oauth2/v2/userinfo")
     if not resp.ok:
         flash("Could not fetch Google profile.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
     data = resp.json()
     email = (data.get("email") or "").lower()
     name_guess = (data.get("given_name") or data.get("name") or email.split("@")[0] or "user")
     if not email:
         flash("Google account has no email.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     if data.get("verified_email") is not True:
         flash("Google has not verified your email address.", "danger")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     conn = get_db_connection()
     cur = conn.cursor(dictionary=True)
@@ -59,18 +59,18 @@ def github_login():
     from db import get_db_connection
     if not github.authorized:
         flash("GitHub auth failed.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
 
     # Find primary + verified email
     emails_resp = github.get("/user/emails")
     if not emails_resp.ok:
         flash("Could not fetch GitHub emails.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
     emails = emails_resp.json() or []
     primary_verified = next((e for e in emails if e.get("primary") and e.get("verified")), None)
     if not primary_verified:
         flash("Your GitHub account needs a primary verified email to sign in here. Please verify on GitHub.", "warning")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
     email = primary_verified["email"].lower()
 
     user_resp = github.get("/user")

@@ -24,7 +24,7 @@
         <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
         {% endif %}
         <li><a href="{{ url_for('upload') }}">Upload</a></li>
-        <li><a href="{{ url_for('logout') }}">Logout</a></li>
+        <li><a href="{{ url_for('auth.logout') }}">Logout</a></li>
         {% if current_user.is_admin %}
             <li><a href="{{ url_for('admin.admin_panel') }}">Admin</a></li>
         {% endif %}
@@ -407,6 +407,6 @@
         </div>
 
         <div class="btn-area" style="margin-bottom: 30px;">
-          <a href="{{ url_for('change_password') }}" class="btn-password">Change Password</a>
+          <a href="{{ url_for('auth.change_password') }}" class="btn-password">Change Password</a>
         </div>
         -->

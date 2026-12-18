@@ -24,7 +24,7 @@
           {% if current_user.is_authenticated %}
           <li><a href="{{ url_for('account.account') }}">Account</a></li>
           {% else %}
-          <li><a href="{{ url_for('login') }}">Login</a></li>
+          <li><a href="{{ url_for('auth.login') }}">Login</a></li>
           {% endif %}
           {% if current_user.is_admin %}
               <li><a href="{{ url_for('admin.admin_panel') }}">Admin</a></li>
@@ -154,7 +154,7 @@
     <button type="submit" class="comment-btn">Post Comment</button>
   </form>
   {% else %}
-  <p class="login-prompt"><a href="{{ url_for('login', next=request.path) }}">Log in</a> to post a comment.</p>
+  <p class="login-prompt"><a href="{{ url_for('auth.login', next=request.path) }}">Log in</a> to post a comment.</p>
   {% endif %}
 </div>
 
