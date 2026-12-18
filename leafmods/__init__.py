@@ -27,6 +27,7 @@ def create_app():
     from autofastdl import bp as autofastdl_bp
     from routes.analytics_beacon import beacon_bp
     from . import _legacy
+    from .utils import slugify
 
     app.register_blueprint(analytics_bp)
     app.register_blueprint(beacon_bp)
@@ -36,7 +37,7 @@ def create_app():
         RECAPTCHA_ENABLED=app.config.get("RECAPTCHA_ENABLED", True),
         RECAPTCHA_SITE_KEY=app.config.get("RECAPTCHA_SITE_KEY", ""),
     )
-    app.jinja_env.filters["slugify"] = _legacy.slugify
+    app.jinja_env.filters["slugify"] = slugify
 
     limiter.init_app(app)
     app.config.update(

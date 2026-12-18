@@ -1,33 +1,27 @@
-from flask import render_template, render_template_string, request, redirect, url_for, session, flash, jsonify, abort, send_from_directory, Blueprint
+from leafmods.extensions import bcrypt, limiter
+from leafmods.models import User
+from leafmods.services import email as email_service, scanning, storage, images, captcha, moderation
+from leafmods.services.email import BASE_URL, SITE_NAME, make_verification_token, send_verification_email_pending
+from leafmods.services.analytics import track
+from leafmods.utils import slugify, mask_email, is_strong_password, ensure_unique_username, is_valid_support_link, _wants_json, admin_required
+from flask_dance.contrib.google import make_google_blueprint, google
+from flask_dance.contrib.github import make_github_blueprint, github
+from flask import Blueprint
+from flask import render_template, render_template_string, request, redirect, url_for, session, flash, jsonify, abort, send_from_directory
 from flask_login import login_user, login_required, logout_user, current_user
 from werkzeug.utils import secure_filename
-from b2sdk.v2 import InMemoryAccountInfo, B2Api
-from PIL import Image, ImageOps
-import requests
 import os
 import re
-import zipfile
-import zlib
 import tempfile
-import subprocess
 import bleach
-import logging
 import hashlib
-import unicodedata
 import traceback
 import secrets
 import datetime as dt
 from jinja2 import TemplateNotFound
 from flask import current_app
-import json
-from urllib.parse import urlparse
-from flask_dance.contrib.google import make_google_blueprint, google
-from flask_dance.contrib.github import make_github_blueprint, github
-from utilities.analytics import track
-from .extensions import bcrypt, limiter
-from .models import User
 
-env = os.getenv("APP_ENV", "production").lower()
+
 verify_bp = Blueprint("verify_bp", __name__)
 
 def get_mod(mod_id):
@@ -47,14 +41,6 @@ def get_mod(mod_id):
     conn.close()
     return mod
 
-
-from flask_wtf.csrf import validate_csrf
-
-from flask import request, redirect, url_for, flash, jsonify
-from flask_login import login_required, current_user
-from flask_wtf.csrf import validate_csrf
-import bleach
-
 @login_required
 def post_comment(mod_id):
     from db import get_db_connection
@@ -70,7 +56,7 @@ def post_comment(mod_id):
     content = content.replace('\n', '<br>')
     content = content.replace('\r\n', '<br>')
     
-    ok_clean, reason = is_comment_clean(content)
+    ok_clean, reason = moderation.is_comment_clean(content)
     if not ok_clean:
         if _wants_json():
             return jsonify({"ok": False, "error": reason}), 400
@@ -109,38 +95,6 @@ def post_comment(mod_id):
     flash("Comment posted!", "success")
     return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-def _wants_json():
-    # Treat fetch/XHR or JSON-preferring clients as API calls
-    return (
-        request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        or request.is_json
-        or request.accept_mimetypes.best == "application/json"
-    )
-
-    # ... original insert/commit ...
-
-# Backblaze B2 env
-info = InMemoryAccountInfo()
-b2_api = B2Api(info)
-B2_APPLICATION_KEY_ID = os.getenv("B2_KEY_ID")
-B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY")
-B2_BUCKET_NAME = os.getenv("B2_BUCKET_NAME", "leafmods-mods")
-B2_PUBLIC_URL = os.getenv(
-    "B2_PUBLIC_URL", f"https://cdn.leafmods.com/file/{B2_BUCKET_NAME}"
-)
-
-# SMTP / Site
-SMTP_HOST = os.getenv("SMTP_HOST")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER")
-SMTP_PASS = os.getenv("SMTP_PASS")
-BASE_URL = os.getenv("BASE_URL", "http://localhost:5000")
-SITE_NAME = os.getenv("SITE_NAME", "LeafMods")
-
-# ---------------------------
-# Auth & OAuth
-# ---------------------------
-
 @verify_bp.route("/verify-sent")
 def verify_sent():
     email = request.args.get("email")
@@ -169,355 +123,9 @@ def verify_sent():
             masked=masked,
         )
 
-
 SUPPORTED_DOMAINS = ["ko-fi.com", "patreon.com", "buymeacoffee.com", "gumroad.com", "paypal.me", "paypal.com"]
-def is_valid_support_link(url):
-    if "\\" in url:
-        return False
-    try:
-        parsed = urlparse(url)
-        host = parsed.hostname
-    except ValueError:
-        return False
-    return parsed.scheme == "https" and bool(host) and any(
-        host == domain or host.endswith("." + domain) for domain in SUPPORTED_DOMAINS
-    )
-
 
 _slug_re = re.compile(r"[^a-z0-9]+")
-def slugify(text: str) -> str:
-    if not text:
-        return "mod"
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-    text = _slug_re.sub("-", text.lower()).strip("-")
-    text = re.sub(r"-{2,}", "-", text)
-    return text or "mod"
-
-
-
-
-def is_strong_password(pw):
-    return (
-        len(pw) >= 8
-        and re.search(r"[A-Z]", pw)
-        and re.search(r"\d", pw)
-        and re.search(r"[^\w\s]", pw)
-    )
-
-
-def mask_email(email):
-    try:
-        name, domain = email.split("@", 1)
-        if len(name) <= 2:
-            name_mask = name[:1] + "*"
-        else:
-            name_mask = name[0] + "*" * (len(name) - 2) + name[-1]
-        return f"{name_mask}@{domain}"
-    except Exception:
-        return email
-
-def ensure_unique_username(base):
-    from db import get_db_connection
-    base = re.sub(r"[^a-zA-Z0-9_]", "_", base)[:24] or "user"
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    candidate = base
-    i = 0
-    while True:
-        cursor.execute("SELECT 1 FROM users WHERE username=%s", (candidate,))
-        if not cursor.fetchone():
-            conn.close()
-            return candidate
-        i += 1
-        candidate = f"{base}_{i}"
-
-# ---------------------------
-# Email helpers
-# ---------------------------
-# add near the top with other imports
-
-def send_email_mailjet_api(to_addr: str, subject: str, html_body: str, text_body: str = None,
-                          reply_to: str = "no.reply@leafmods.com") -> bool:
-    """Send email via Mailjet HTTP API - no SMTP ports needed"""
-    
-    api_key = os.getenv("MAILJET_API_KEY")
-    secret_key = os.getenv("MAILJET_SECRET_KEY")
-    
-    if not api_key or not secret_key:
-        current_app.logger.error("❌ Mailjet API keys not set!")
-        return False
-    
-    try:
-        current_app.logger.info(f"🔄 Sending email via Mailjet API to {to_addr}")
-        
-        payload = {
-            "Messages": [
-                {
-                    "From": {
-                        "Email": reply_to,
-                        "Name": SITE_NAME
-                    },
-                    "To": [
-                        {
-                            "Email": to_addr,
-                            "Name": to_addr.split('@')[0]
-                        }
-                    ],
-                    "Subject": subject,
-                    "TextPart": text_body or "Please view this message in an HTML-capable client.",
-                    "HTMLPart": html_body,
-                    "ReplyTo": {
-                        "Email": reply_to,
-                        "Name": SITE_NAME
-                    }
-                }
-            ]
-        }
-        
-        response = requests.post(
-            "https://api.mailjet.com/v3.1/send",
-            json=payload,
-            auth=(api_key, secret_key),
-            timeout=30
-        )
-        
-        if response.status_code == 200:
-            current_app.logger.info("✅ Email sent successfully via Mailjet API!")
-            return True
-        else:
-            current_app.logger.error(f"❌ Mailjet API error: {response.status_code} - {response.text}")
-            return False
-            
-    except Exception as e:
-        current_app.logger.error(f"❌ Error sending email via Mailjet: {e}")
-        return False
-
-send_email = send_email_mailjet_api
-
-def make_verification_token():
-    raw = secrets.token_urlsafe(32)                         # send to user
-    hashed = hashlib.sha256(raw.encode()).hexdigest()       # store in DB
-    return raw, hashed
-
-def verification_link_pending(pending_id: int, raw_token: str):
-    return f"{BASE_URL}/verify-pending?pid={pending_id}&token={raw_token}"
-
-def send_verification_email_pending(pending_row) -> bool:
-    from db import get_db_connection
-    raw, hashed = make_verification_token()
-    now = dt.datetime.utcnow()
-    expires = now + dt.timedelta(hours=24)
-
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute(
-        """
-        UPDATE pending_registrations
-        SET token_hash=%s, sent_at=%s, expires_at=%s
-        WHERE id=%s
-        """,
-        (hashed, now, expires, pending_row["id"]),
-    )
-    conn.commit()
-    conn.close()
-
-    link = verification_link_pending(pending_row["id"], raw)
-    subject = f"Verify your {SITE_NAME} email"
-    html = f"""
-    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
-      <h2>Verify your email</h2>
-      <p>Hi {pending_row['username']}, click the button below to verify your address for {SITE_NAME}.</p>
-      <p><a href="{link}" style="background:#10b981;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Verify email</a></p>
-      <p>If the button doesn’t work, paste this URL into your browser:</p>
-      <code>{link}</code>
-      <p>This link expires in 24 hours.</p>
-      <hr><small>Replies go to Admin@leafmods.com</small>
-    </div>
-    """
-    ok = send_email(pending_row["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
-    if not ok:
-        current_app.logger.warning("Verification email queued but SMTP send failed. User may need to use Resend.")
-    return ok
-
-# ---------------------------
-# File utils (clam + B2 + images)
-# ---------------------------
-def clam_scan(path, timeout=120):
-    for command in (
-        ["clamdscan", "--no-summary", "--fdpass"],
-        ["clamscan", "--no-summary", "--max-filesize=200M", "--max-scansize=200M"],
-    ):
-        try:
-            result = subprocess.run(
-                [*command, path], capture_output=True, text=True, timeout=timeout
-            )
-        except FileNotFoundError:
-            continue
-        except Exception:
-            logging.getLogger("app").exception("ClamAV scan failed")
-            return False, "File could not be scanned. Try again later."
-
-        if result.returncode == 0:
-            return True, None
-        if result.returncode == 1:
-            return False, "Potential security threat detected"
-        return False, "File could not be scanned. Try again later."
-
-    if env in ("dev", "development", "local") and os.getenv("ALLOW_UNSCANNED_UPLOADS") == "1":
-        logging.getLogger("app").warning("Skipping malware scan because neither ClamAV binary is installed")
-        return True, "scan skipped"
-    return False, "File could not be scanned. Try again later."
-
-
-def validate_mod_zip(path, filename):
-    if not filename.lower().endswith(".zip"):
-        return None, "Only .zip files are allowed!"
-    try:
-        with zipfile.ZipFile(path) as archive:
-            if archive.testzip() is not None:
-                return None, "Corrupted ZIP file."
-            disallowed_exts = (".exe", ".dll", ".bat", ".js", ".vbs", ".scr", ".com")
-            for name in archive.namelist():
-                if name.lower().endswith(disallowed_exts):
-                    return None, f"ZIP contains disallowed file: {name}"
-    except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error):
-        return None, "Invalid ZIP file."
-
-    ok, reason = clam_scan(path, timeout=120)
-    if not ok:
-        return None, reason
-
-    with open(path, "rb") as archive:
-        return hashlib.file_digest(archive, "sha256").hexdigest(), None
-
-
-def upload_to_b2(local_path, remote_path):
-    current_app.logger.info("🔍 DEBUG: Starting B2 upload")
-    if not (B2_APPLICATION_KEY_ID and B2_APPLICATION_KEY):
-        current_app.logger.error("❌ B2 credentials missing!")
-        return None
-    if not os.path.exists(local_path):
-        current_app.logger.error("❌ File does not exist")
-        return None
-    try:
-        b2_api.authorize_account("production", B2_APPLICATION_KEY_ID, B2_APPLICATION_KEY)
-        bucket = b2_api.get_bucket_by_name(B2_BUCKET_NAME)
-        with open(local_path, "rb") as f:
-            data = f.read()
-        info = bucket.upload_bytes(data, remote_path)
-        return f"{B2_PUBLIC_URL}/{remote_path}"
-    except Exception as e:
-        current_app.logger.error("❌ B2 upload failed: %s", e)
-        current_app.logger.error(traceback.format_exc())
-        return None
-
-def save_web_images(file_storage, out_remote_prefix):
-    current_app.logger.info(f"🔍 DEBUG: Starting image processing for prefix: {out_remote_prefix}")
-    tmp_path = None; tmp800=None; tmp400=None
-    try:
-        with tempfile.NamedTemporaryFile(delete=False) as tmp:
-            file_storage.save(tmp.name)
-            tmp_path = tmp.name
-        if not os.path.exists(tmp_path):
-            return None, None
-        with Image.open(tmp_path) as im:
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            im800 = im.copy(); im800.thumbnail((800, 800))
-            tmp800 = tempfile.NamedTemporaryFile(suffix=".webp", delete=False)
-            im800.save(tmp800.name, "WEBP", quality=85, method=6)
-            im400 = im.copy(); im400.thumbnail((400, 400))
-            tmp400 = tempfile.NamedTemporaryFile(suffix=".webp", delete=False)
-            im400.save(tmp400.name, "WEBP", quality=85, method=6)
-        url800 = upload_to_b2(tmp800.name, out_remote_prefix + "-800.webp")
-        url400 = upload_to_b2(tmp400.name, out_remote_prefix + "-400.webp")
-        return url800, url400
-    except Exception as e:
-        current_app.logger.error("❌ save_web_images error: %s", e)
-        current_app.logger.error(traceback.format_exc())
-        return None, None
-    finally:
-        for p in [tmp_path, tmp800.name if tmp800 else None, tmp400.name if tmp400 else None]:
-            try:
-                if p and os.path.exists(p):
-                    os.remove(p)
-            except Exception:
-                pass
-
-import os, json, requests
-from flask import request, current_app
-
-RECAPTCHA_ENABLED = os.getenv("RECAPTCHA_ENABLED", "true").lower() == "true"
-RECAPTCHA_SECRET  = os.getenv("RECAPTCHA_SECRET_KEY", "")
-
-# utils/captcha.py
-import json
-import os
-import requests
-from flask import current_app, request
-
-def _flag_enabled() -> bool:
-    """
-    Determine if reCAPTCHA is enabled.
-    Priority: app config > env var (default True).
-    Set RECAPTCHA_ENABLED=0 in env to bypass.
-    """
-    if current_app and current_app.config.get("RECAPTCHA_ENABLED") is not None:
-        return bool(current_app.config.get("RECAPTCHA_ENABLED"))
-    return os.getenv("RECAPTCHA_ENABLED", "1") not in ("0", "false", "False", "")
-
-def _secret_key() -> str:
-    if current_app:
-        v = current_app.config.get("RECAPTCHA_SECRET_KEY")
-        if v:
-            return v
-    return os.getenv("RECAPTCHA_SECRET_KEY", "")
-
-def verify_recaptcha(token: str | None = None) -> bool:
-    """
-    Returns True if allowed to proceed (either bypassed or verified), else False.
-    """
-    if not _flag_enabled():
-        # bypass in dev/test
-        current_app.logger.warning("reCAPTCHA disabled via env/config; bypassing.")
-        return True
-
-    # accept explicit token or pull from request
-    token = token or request.form.get("g-recaptcha-response") \
-                 or (request.get_json(silent=True) or {}).get("g-recaptcha-response") \
-                 or (request.get_json(silent=True) or {}).get("recaptcha")
-
-    if not token:
-        current_app.logger.warning("reCAPTCHA missing token in request.")
-        return False
-
-    secret = _secret_key()
-    if not secret:
-        current_app.logger.error("RECAPTCHA_SECRET_KEY not set; failing verification.")
-        return False
-
-    try:
-        resp = requests.post(
-            "https://www.google.com/recaptcha/api/siteverify",
-            data={"secret": secret, "response": token},
-            timeout=5
-        )
-        data = resp.json()
-        current_app.logger.info("reCAPTCHA verify: %s", json.dumps({
-            "success": data.get("success"),
-            "challenge_ts": data.get("challenge_ts"),
-            "hostname": data.get("hostname"),
-            "score": data.get("score"),
-            "action": data.get("action"),
-            "error-codes": data.get("error-codes"),
-        }))
-        return bool(data.get("success"))
-    except Exception as e:
-        current_app.logger.exception("reCAPTCHA request failed: %s", e)
-        return False
-
-# ---------------------------
-# Static setup
-# ---------------------------
 
 def home():
     from db import get_db_connection
@@ -555,7 +163,7 @@ def login():
 
     if request.method == "POST":
         # ✅ Only verify on POST
-        if not verify_recaptcha():  # auto-extracts token or bypasses if disabled
+        if not captcha.verify_recaptcha():  # auto-extracts token or bypasses if disabled
             error = "reCAPTCHA verification failed. Try again."
             return render_template("login.html", error=error), 429
 
@@ -605,7 +213,7 @@ def register():
 
     try:
         # ✅ Only verify on POST
-        if not verify_recaptcha():  # auto-extracts token or bypasses if disabled
+        if not captcha.verify_recaptcha():  # auto-extracts token or bypasses if disabled
             flash("reCAPTCHA verification failed. Try again.", "danger")
             return redirect(url_for("register"))
 
@@ -859,7 +467,6 @@ def verify_pending():
     flash("Your email is verified! You’re good to go.")
     return redirect(url_for("account"))
 
-# -------- Legacy verify for already-created users (kept) --------
 @verify_bp.route("/resend-verification", methods=["POST"])
 @limiter.limit("3 per hour")
 @login_required
@@ -909,7 +516,7 @@ def resend_verification():
       <hr><small>Replies go to Admin@leafmods.com</small>
     </div>
     """
-    send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
+    email_service.send_email(user["email"], subject, html, text_body=f"Verify your email: {link}\n(Expires in 24 hours)")
     conn.close()
     flash("Verification email sent.")
     return redirect(url_for("account"))
@@ -962,7 +569,6 @@ def verify_legacy_user_flow():
     flash("Your email is verified! You’re good to go.")
     return redirect(url_for("account"))
 
-# -------- OAuth finalizers --------
 def google_login():
     from db import get_db_connection
     if not google.authorized:
@@ -1045,7 +651,6 @@ def github_login():
     session["user"] = user["username"]
     return redirect(url_for("account"))
 
-# -------- Mods / Upload --------
 @limiter.limit("10 per minute")
 @login_required
 def upload():
@@ -1099,7 +704,7 @@ def upload():
 
         tmp_fd, tmp_path = tempfile.mkstemp(suffix=".zip")
         mod_file.save(tmp_path)
-        file_hash, error = validate_mod_zip(tmp_path, mod_file.filename)
+        file_hash, error = scanning.validate_mod_zip(tmp_path, mod_file.filename)
         if error:
             os.close(tmp_fd); os.remove(tmp_path); conn.close()
             return jsonify({"ok": False, "error": error}), 400
@@ -1122,7 +727,7 @@ def upload():
         storage_prefix = f"{game_slug}/{slugify(mod_name)}-{secrets.token_hex(6)}"
 
         remote_zip = f"{storage_prefix}.zip"
-        file_url = upload_to_b2(tmp_path, remote_zip)
+        file_url = storage.upload_to_b2(tmp_path, remote_zip)
         os.close(tmp_fd); os.remove(tmp_path)
         if not file_url:
             conn.close()
@@ -1131,7 +736,7 @@ def upload():
         thumbnail_url = None
         if thumbnail_file and thumbnail_file.filename:
             thumb_base = f"{storage_prefix}_thumb"
-            t800, t400 = save_web_images(thumbnail_file, thumb_base)
+            t800, t400 = images.save_web_images(thumbnail_file, thumb_base)
             thumbnail_url = t800 or t400
 
         cursor.execute(
@@ -1153,7 +758,7 @@ def upload():
             if size > 10 * 1024 * 1024:
                 continue
             gallery_base = f"{storage_prefix}_gallery_{i}"
-            g800, g400 = save_web_images(gallery_img, gallery_base)
+            g800, g400 = images.save_web_images(gallery_img, gallery_base)
             url = g800 or g400
             if url:
                 cursor.execute("INSERT INTO mod_images (mod_id, image_url) VALUES (%s,%s)", (mod_id, url))
@@ -1389,13 +994,13 @@ def edit_mod(mod_id):
     if mod_file and mod_file.filename:
         with tempfile.NamedTemporaryFile(suffix=".zip") as tmp_z:
             mod_file.save(tmp_z.name)
-            file_hash, error = validate_mod_zip(tmp_z.name, mod_file.filename)
+            file_hash, error = scanning.validate_mod_zip(tmp_z.name, mod_file.filename)
             if not error:
                 cursor.execute("SELECT 1 FROM mods WHERE file_hash=%s AND id<>%s", (file_hash, mod_id))
                 if cursor.fetchone():
                     error = "This file has already been uploaded for another mod."
             if not error:
-                new_url = upload_to_b2(tmp_z.name, f"{storage_prefix}.zip")
+                new_url = storage.upload_to_b2(tmp_z.name, f"{storage_prefix}.zip")
                 if not new_url:
                     error = "Failed to upload to storage."
             if error:
@@ -1409,7 +1014,7 @@ def edit_mod(mod_id):
     # optional new thumbnail
     if thumbnail and thumbnail.filename:
         base = f"{storage_prefix}_thumb"
-        t800, t400 = save_web_images(thumbnail, base)
+        t800, t400 = images.save_web_images(thumbnail, base)
         if t800 or t400:
             update_fields["thumbnail_url"] = t800 or t400
 
@@ -1434,45 +1039,6 @@ def edit_mod(mod_id):
         current_app.logger.debug("track(edit) failed", exc_info=True)
 
     return redirect(url_for("account"))
-
-# -------- Comments & Likes --------
-BANNED_KEYWORDS = [
-    "nigg", "fagg", "kike", "chink", "coon", "wetback", "spic", "towelhead",
-    "sandnigg", "heil hitler", "white power", "gas the", "kill all", "jewish scum",
-    "porn", "xxx", "onlyfans", "nudes", "blowjob", "dick pic", "pussy", "anal", "cum", "cock",
-    "buy now", "free robux", "click here", "cash app", "venmo me", "paypal me", "telegram",
-    "visit my", "get rich quick", "hot singles", "crypto giveaway",
-    "kill yourself", "kys", "die in a fire", "retard", "mentally ill", "autist", "rape",
-    "white genocide", "great replacement", "the holocaust didn’t happen",
-]
-BANNED_COMMENT_PATTERNS = (
-    "http://", "https://", ".onion", ".ru", "t.me/", "bit.ly",
-    "<script", "</script", "onerror=", "onload=", "document.cookie", "alert(", "eval(", "fetch(", "window.location"
-)
-# Stems catch every variant ("nigga", "faggot", "retarded"), so they only need
-# a boundary in front. Everything else must match as a whole word, so innocent
-# words that merely contain one ("document", "analysis", "raccoon") pass.
-BANNED_STEMS = ("nigg", "fagg", "sandnigg", "retard", "autist", "porn")
-BANNED_WORDS_RE = re.compile(
-    r"\b(?:"
-    + "|".join(re.escape(stem) for stem in BANNED_STEMS)
-    + r")|\b(?:"
-    + "|".join(re.escape(word) for word in BANNED_KEYWORDS if word not in BANNED_STEMS)
-    + r")\b",
-    re.IGNORECASE,
-)
-MIN_COMMENT_LENGTH = 5
-
-def is_comment_clean(comment):
-    lower = comment.lower()
-    if len(lower.strip()) < MIN_COMMENT_LENGTH:
-        return False, "Comment too short. Add more detail."
-    if BANNED_WORDS_RE.search(comment) or any(pattern in lower for pattern in BANNED_COMMENT_PATTERNS):
-        return False, "Comment contains restricted content."
-    return True, None
-
-from flask_wtf.csrf import validate_csrf
-# DO NOT import csrf_exempt
 
 @login_required
 def toggle_mod_like(mod_id):
@@ -1508,7 +1074,6 @@ def toggle_comment_like(comment_id):
     conn.close()
     return redirect(request.referrer or url_for("home"))
 
-# -------- Account / Admin --------
 @login_required
 def account():
     from db import get_db_connection
@@ -1549,15 +1114,6 @@ def user_profile(username):
     mods = cursor.fetchall()
     conn.close()
     return render_template("user_profile.html", user=user, mods=mods)
-
-def admin_required(func):
-    from functools import wraps
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        if not current_user.is_authenticated or not getattr(current_user, "is_admin", False):
-            abort(403)
-        return func(*args, **kwargs)
-    return wrapper
 
 @login_required
 @admin_required
@@ -1654,7 +1210,6 @@ def logout():
     logout_user()
     return redirect(url_for("home"))
 
-# -------- Misc --------
 def search():
     from db import get_db_connection
     query = request.args.get('q')
@@ -1722,7 +1277,6 @@ def search():
 def privacy_policy():
     return render_template("privacy-policy.html")
 
-
 @login_required
 def set_kofi_link():
     from db import get_db_connection
@@ -1774,11 +1328,6 @@ def set_paypal_link():
     flash("PayPal link updated!", "success")
     return redirect(url_for('account'))
 
-# register blueprint first
-
-
-# Replace your existing password routes with these:
-
 @limiter.limit("5 per hour")
 def forgot_password():
     from db import get_db_connection
@@ -1827,7 +1376,7 @@ def forgot_password():
         </div>
         """
         
-        send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
+        email_service.send_email(user["email"], subject, html_body, f"Reset: {reset_link}")
         current_app.logger.info(f"Password reset sent to {email}")
     
     conn.close()
@@ -1942,7 +1491,7 @@ def change_password():
     current_app.logger.info(f"MAILJET_API_KEY present: {bool(os.getenv('MAILJET_API_KEY'))}")
     current_app.logger.info(f"BASE_URL: {BASE_URL}")
     
-    send_success = send_email(user["email"], subject, html_body, f"Change password: {reset_link}")
+    send_success = email_service.send_email(user["email"], subject, html_body, f"Change password: {reset_link}")
     current_app.logger.info(f"Email send attempt - Success: {send_success}")
     
     if send_success:
@@ -2051,9 +1600,6 @@ def toggle_mod_bookmark(mod_id):
     
     return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
 
-
-
-
 def register_routes(app):
     app.add_url_rule('/mod/<int:mod_id>/comment', view_func=post_comment, methods=['POST'])
     app.add_url_rule('/', view_func=home)
@@ -2089,7 +1635,6 @@ def register_routes(app):
     app.add_url_rule('/bookmark_game/<int:game_id>', view_func=toggle_game_bookmark, methods=['POST'])
     app.add_url_rule('/bookmark_mod/<int:mod_id>', view_func=toggle_mod_bookmark, methods=['POST'])
     app.register_blueprint(verify_bp)
-
 
 def register_oauth(app):
     google_bp = make_google_blueprint(

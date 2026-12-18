@@ -108,7 +108,7 @@ def db(database):
 @pytest.fixture
 def email_mock(app_module, monkeypatch):
     send_email = Mock(return_value=True)
-    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "send_email", send_email)
+    monkeypatch.setattr(importlib.import_module("leafmods.services.email"), "send_email", send_email)
     return send_email
 
 
@@ -118,16 +118,16 @@ def client(app_module, db, email_mock, monkeypatch):
     monkeypatch.setitem(app.config, "TESTING", True)
     monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", False)
     monkeypatch.setattr(importlib.import_module("leafmods.extensions").limiter, "enabled", False)
-    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "upload_to_b2", lambda path, name: f"https://files.example.test/{name}")
-    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "clam_scan", lambda *args, **kwargs: (True, None))
+    monkeypatch.setattr(importlib.import_module("leafmods.services.storage"), "upload_to_b2", lambda path, name: f"https://files.example.test/{name}")
+    monkeypatch.setattr(importlib.import_module("leafmods.services.scanning"), "clam_scan", lambda *args, **kwargs: (True, None))
     monkeypatch.setattr(
-        importlib.import_module("leafmods._legacy"), "save_web_images",
+        importlib.import_module("leafmods.services.images"), "save_web_images",
         lambda file, name: (
             f"https://files.example.test/{name}_800.webp",
             f"https://files.example.test/{name}_400.webp",
         ),
     )
-    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "verify_recaptcha", lambda: True)
+    monkeypatch.setattr(importlib.import_module("leafmods.services.captcha"), "verify_recaptcha", lambda: True)
     return app.test_client()
 
 
