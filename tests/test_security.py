@@ -144,7 +144,7 @@ def test_google_login_rejects_unverified_email(client, app_module, monkeypatch, 
     google.get.return_value = Mock(ok=True, **{
         "json.return_value": {"email": email, "verified_email": False},
     })
-    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "google", google)
+    monkeypatch.setattr(importlib.import_module("leafmods.blueprints.oauth"), "google", google)
     before = db("SELECT id, email, email_verified FROM users ORDER BY id")
     response = client.get("/google_login")
     assert response.status_code == 302
