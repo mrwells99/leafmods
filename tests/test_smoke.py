@@ -227,12 +227,11 @@ def test_curl_download_is_blocked_and_does_not_count(client, db):
     assert db("SELECT downloads FROM mods WHERE id = 1") == [{"downloads": 0}]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="app.track swallows a missing get_db_connection name")
 def test_download_records_analytics(client, db):
     response = client.get("/download/1", headers=BROWSER_HEADERS)
     if response.status_code != 302:
         pytest.fail(f"Download returned {response.status_code} before tracking")
-    assert len(db("SELECT id FROM analytics_events WHERE event_type = 'download' AND mod_id = 1")) == 1
+    assert len(db("SELECT id FROM analytics_events WHERE `type` = 'download' AND mod_id = 1")) == 1
 
 
 def test_view_end_beacon_records_event(admin_client, db):
@@ -243,7 +242,7 @@ def test_view_end_beacon_records_event(admin_client, db):
     assert response.get_json() == {"ok": True}
     event, = db(
         "SELECT extra, LENGTH(sid_hash) AS sid_bytes, LENGTH(ua_hash) AS ua_bytes, "
-        "LENGTH(ip_hash) AS ip_bytes FROM analytics_events WHERE event_type = 'view_end'"
+        "LENGTH(ip_hash) AS ip_bytes FROM analytics_events WHERE `type` = 'view_end'"
     )
     assert json.loads(event["extra"]) == {"dwell_ms": 50}
     assert event["sid_bytes"] == event["ua_bytes"] == event["ip_bytes"] == 32
@@ -252,13 +251,18 @@ def test_view_end_beacon_records_event(admin_client, db):
     assert [row["event_type"] for row in report.get_json()] == ["view_end"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="The registered analytics beacon requires a CSRF token")
-def test_view_end_beacon_without_csrf_token(client, app_module, monkeypatch):
+def test_view_end_beacon_without_csrf_token(client, app_module, monkeypatch, db):
     monkeypatch.setitem(app_module.app.config, "WTF_CSRF_ENABLED", True)
     response = client.post("/api/analytics/beacon", json={"event": "view_end", "dwell_ms": 50})
-    if response.status_code != 200 and (response.status_code, response.location) != (303, "/"):
-        pytest.fail(f"Beacon returned unexpected status {response.status_code}")
     assert response.status_code == 200
+    assert len(db("SELECT id FROM analytics_events WHERE `type` = 'view_end'")) == 1
+
+
+def test_mod_page_records_view(client, db):
+    assert client.get("/mod/1").status_code == 200
+    assert db("SELECT mod_id, game_id FROM analytics_events WHERE `type` = 'view'") == [
+        {"mod_id": 1, "game_id": 1},
+    ]
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="New uploads drop tags and dependencies")

@@ -38,11 +38,9 @@ from flask_wtf.csrf import CSRFError
 from flask import current_app
 import logging, smtplib, ssl
 import hashlib, json, os, re
-from datetime import datetime
 from urllib.parse import urlparse
 from flask import request, current_app
 from flask import Blueprint, request, jsonify
-from mysql.connector.errors import Error as MySQLError
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) if "__file__" in globals() else os.getcwd()
 
 server_env = "/etc/leafmods.env"
@@ -56,6 +54,7 @@ else:
 from autofastdl import bp as autofastdl_bp
 from admin.analytics_bp import analytics_bp
 from routes.analytics_beacon import beacon_bp
+from utilities.analytics import track
 from config import DevelopmentConfig, StagingConfig, ProductionConfig
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -109,14 +108,10 @@ app.config["WTF_CSRF_ENABLED"] = True
 app.config["WTF_CSRF_FIELD_NAME"] = "csrf_token"
 app.config["WTF_CSRF_METHODS"] = ["POST", "PUT", "PATCH", "DELETE"]
 csrf = CSRFProtect(app)
+csrf.exempt(beacon_bp)
 
 # Cache-busting stamp
 app.config["BUILD_VERSION"] = str(int(time.time()))
-SALT = os.environ.get("ANALYTICS_SALT", "CHANGE_ME_SALT").encode("utf-8")
-
-beacon_bp = Blueprint("beacon", __name__)
-
-from utilities.analytics import track
 
 def get_mod(mod_id):
     from db import get_db_connection
@@ -134,70 +129,6 @@ def get_mod(mod_id):
     mod = cursor.fetchone()
     conn.close()
     return mod
-
-@beacon_bp.post("/api/analytics/beacon")
-@csrf.exempt
-def analytics_beacon():
-    data = request.get_json(silent=True) or {}
-    ev = data.get("event")
-    if ev == "view_end":
-        dwell = int(data.get("dwell_ms") or 0)
-        track("view_end", extra={"dwell_ms": dwell})
-    return jsonify(ok=True)
-
-def _h(s: str | None) -> bytes | None:
-    if not s:
-        return None
-    return hashlib.sha256(SALT + s.encode("utf-8")).digest()
-
-def _host_only(ref: str | None) -> str | None:
-    if not ref: return None
-    try:
-        u = urlparse(ref)
-        return (u.netloc or "")[:120] or None
-    except Exception:
-        return None
-
-def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=None) -> None:
-    """
-    Safe, non-blocking best-effort logger.
-    Respects Do-Not-Track for anonymous users (optional toggle).
-    """
-    try:
-        # Respect DNT if desired (skip for logged-in to keep creator analytics complete)
-        if request.headers.get("DNT") == "1" and not getattr(request, "user", None):
-            return
-
-        ua = (request.headers.get("User-Agent") or "")[:300]
-        ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "")[:100]
-        ref = request.referrer or None
-        # Flask session cookie (don’t store raw; hash it)
-        raw_sid = request.cookies.get(current_app.config.get("SESSION_COOKIE_NAME", "session")) or ""
-        sid_hash = _h(raw_sid) if raw_sid else None
-
-        # keep referrer as full string if you want; I like storing host only in rollups
-        # and full ref here truncated and w/out querystring if you prefer:
-        # strip querystrings to avoid leaking PII via URLs
-        if ref:
-            ref = re.sub(r'\?.*$', '', ref)[:500]
-
-        payload = (
-            datetime.utcnow(), event_type, user_id, sid_hash, mod_id, game_id,
-            ref, _h(ua), _h(ip), json.dumps(extra or {})
-        )
-        with get_db_connection() as cn, cn.cursor(dictionary=True) as cur:
-            cur.execute("""
-                INSERT INTO analytics_events
-                    (ts, `type`, user_id, sid_hash, mod_id, game_id, ref_host, ua_hash, ip_hash, extra)
-                VALUES
-                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """, payload)
-            cn.commit()
-    except MySQLError:
-        # Never break user flow for analytics; swallow errors
-        pass
-    except Exception:
-        pass
 
 @app.before_request
 def _debug_auth_cookies():
@@ -1579,6 +1510,7 @@ def mod_page(mod_id):
     conn.close()
     game = {"id": mod["game_id"], "name": mod["game_name"]}
     
+    track("view", mod_id=mod_id, game_id=mod["game_id"])
     return render_template("mod_page.html",
                           mod=mod,
                           game=game,
@@ -2357,195 +2289,6 @@ def toggle_mod_bookmark(mod_id):
         return jsonify({"bookmarked": bookmarked})
     
     return redirect(request.referrer or url_for('mod_page', mod_id=mod_id))
-
-# in app.py (or your admin blueprint)
-from flask import request, jsonify, render_template
-from flask_login import login_required, current_user
-
-def admin_required():
-    from functools import wraps
-    def deco(fn):
-        @wraps(fn)
-        def wrapper(*a, **k):
-            if not current_user.is_authenticated or not getattr(current_user, "is_admin", False):
-                abort(403)
-            return fn(*a, **k)
-        return wrapper
-    return deco
-
-def _parse_date_params():
-    # defaults: last 30 days
-    from datetime import date, timedelta
-    s = request.args.get("start")
-    e = request.args.get("end")
-    if not s or not e:
-        end = date.today()
-        start = end - timedelta(days=29)
-    else:
-        start = date.fromisoformat(s)
-        end = date.fromisoformat(e)
-    # inclusive range on day
-    return start, end
-
-def _parse_filters():
-    game_id = request.args.get("game_id", type=int)
-    mod_id  = request.args.get("mod_id", type=int)
-    return game_id, mod_id
-
-@app.route("/admin/analytics")
-@login_required
-@admin_required()
-def admin_analytics_page():
-    # fetch games for dropdown
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT id, name FROM games ORDER BY name")
-    games = cur.fetchall()
-    cur.close(); conn.close()
-    return render_template("admin_analytics.html", games=games)
-
-@app.get("/admin/analytics/summary")
-@login_required
-@admin_required()
-def admin_analytics_summary():
-    start, end = _parse_date_params()
-    game_id, mod_id = _parse_filters()
-
-    where = ["DATE(ts) BETWEEN %s AND %s"]
-    params = [start, end]
-    if game_id: where.append("COALESCE(game_id, 0) = %s"); params.append(game_id)
-    if mod_id:  where.append("COALESCE(mod_id, 0) = %s");   params.append(mod_id)
-    where_sql = " AND ".join(where)
-
-    sql = f"""
-      SELECT
-        COUNT(DISTINCT DATE(ts), COALESCE(user_id, CONCAT('ip:', ip_hash))) AS dau,
-        SUM(type='view')       AS views,
-        SUM(type='download')   AS downloads,
-        SUM(type='signup')     AS signups,
-        SUM(type='upload')     AS uploads
-      FROM analytics_events
-      WHERE {where_sql}
-    """
-
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute(sql, params)
-    row = cur.fetchone() or {}
-    cur.close(); conn.close()
-
-    views = int(row.get("views") or 0)
-    dls   = int(row.get("downloads") or 0)
-    ctr   = (dls / views) if views else 0.0
-
-    return jsonify({
-        "dau": int(row.get("dau") or 0),
-        "views": views,
-        "downloads": dls,
-        "ctr": ctr,
-        "signups": int(row.get("signups") or 0),
-        "uploads": int(row.get("uploads") or 0),
-    })
-
-@app.get("/admin/analytics/timeseries")
-@login_required
-@admin_required()
-def admin_analytics_timeseries():
-    start, end = _parse_date_params()
-    game_id, mod_id = _parse_filters()
-
-    where = ["DATE(ts) BETWEEN %s AND %s"]
-    params = [start, end]
-    if game_id: where.append("COALESCE(game_id, 0) = %s"); params.append(game_id)
-    if mod_id:  where.append("COALESCE(mod_id, 0) = %s");   params.append(mod_id)
-    where_sql = " AND ".join(where)
-
-    sql = f"""
-      SELECT
-        DATE(ts) AS day,
-        SUM(type='view')     AS views,
-        SUM(type='download') AS downloads
-      FROM analytics_events
-      WHERE {where_sql}
-      GROUP BY DATE(ts)
-      ORDER BY day
-    """
-
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute(sql, params)
-    rows = cur.fetchall()
-    cur.close(); conn.close()
-    return jsonify(rows)
-
-@app.get("/admin/analytics/top-mods")
-@login_required
-@admin_required()
-def admin_analytics_top_mods():
-    start, end = _parse_date_params()
-    game_id, mod_id = _parse_filters()
-
-    where = ["DATE(ae.ts) BETWEEN %s AND %s"]
-    params = [start, end]
-    if game_id: where.append("COALESCE(ae.game_id, 0) = %s"); params.append(game_id)
-    # If mod_id is set, this query will just return that mod’s row; that’s fine.
-    if mod_id:  where.append("COALESCE(ae.mod_id, 0) = %s");   params.append(mod_id)
-    where_sql = " AND ".join(where)
-
-    sql = f"""
-      SELECT
-        ae.mod_id,
-        m.title,
-        SUM(ae.type='view')     AS views,
-        SUM(ae.type='download') AS downloads,
-        CASE WHEN SUM(ae.type='view')=0 THEN 0
-             ELSE SUM(ae.type='download')/SUM(ae.type='view')
-        END AS ctr
-      FROM analytics_events ae
-      JOIN mods m ON m.id = ae.mod_id
-      WHERE {where_sql} AND ae.mod_id IS NOT NULL
-      GROUP BY ae.mod_id
-      ORDER BY downloads DESC
-      LIMIT 25
-    """
-
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute(sql, params)
-    rows = cur.fetchall()
-    cur.close(); conn.close()
-    return jsonify(rows)
-
-@app.get("/admin/analytics/referrers")
-@login_required
-@admin_required()
-def admin_analytics_referrers():
-    start, end = _parse_date_params()
-    game_id, mod_id = _parse_filters()
-
-    where = ["DATE(ts) BETWEEN %s AND %s", "type='download'"]
-    params = [start, end]
-    if game_id: where.append("COALESCE(game_id, 0) = %s"); params.append(game_id)
-    if mod_id:  where.append("COALESCE(mod_id, 0) = %s");   params.append(mod_id)
-    where_sql = " AND ".join(where)
-
-    sql = f"""
-      SELECT
-        NULLIF(ref_host,'') AS host,
-        COUNT(*) AS downloads
-      FROM analytics_events
-      WHERE {where_sql}
-      GROUP BY NULLIF(ref_host,'')
-      ORDER BY downloads DESC
-      LIMIT 25
-    """
-
-    conn = get_db_connection()
-    cur = conn.cursor(dictionary=True)
-    cur.execute(sql, params)
-    rows = cur.fetchall()
-    cur.close(); conn.close()
-    return jsonify(rows)
 
 if __name__ == "__main__":
     app.run(debug=True, host="0.0.0.0")

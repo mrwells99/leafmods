@@ -54,6 +54,6 @@ def track(event_type: str, *, user_id=None, mod_id=None, game_id=None, extra=Non
                 row,
             )
             cn.commit()
-    except (MySQLError, Exception):
+    except Exception:
         # swallow errors; analytics should never break requests
         pass
