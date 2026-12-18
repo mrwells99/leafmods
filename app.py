@@ -219,20 +219,6 @@ def post_comment(mod_id):
     flash("Comment posted!", "success")
     return redirect(url_for("mod_page", mod_id=mod_id) + "#comments")
 
-# Update your content filter to handle <br> tags:
-def is_comment_clean(comment):
-    # Remove <br> tags for content checking since we added them
-    check_content = comment.replace('<br>', '\n').lower()
-    
-    if len(check_content.strip()) < MIN_COMMENT_LENGTH:
-        return False, "Comment too short. Add more detail."
-    
-    for banned in BANNED_KEYWORDS:
-        if banned in check_content:
-            return False, f"Comment contains restricted content."
-    
-    return True, None
-
 def _wants_json():
     # Treat fetch/XHR or JSON-preferring clients as API calls
     return (
@@ -1664,22 +1650,27 @@ BANNED_KEYWORDS = [
     "nigg", "fagg", "kike", "chink", "coon", "wetback", "spic", "towelhead",
     "sandnigg", "heil hitler", "white power", "gas the", "kill all", "jewish scum",
     "porn", "xxx", "onlyfans", "nudes", "blowjob", "dick pic", "pussy", "anal", "cum", "cock",
-    "buy now", "free robux", "click here", "bit.ly", "cash app", "venmo me", "paypal me", "telegram",
+    "buy now", "free robux", "click here", "cash app", "venmo me", "paypal me", "telegram",
     "visit my", "get rich quick", "hot singles", "crypto giveaway",
-    "http://", "https://", ".onion", ".ru", "t.me/",
     "kill yourself", "kys", "die in a fire", "retard", "mentally ill", "autist", "rape",
     "white genocide", "great replacement", "the holocaust didn’t happen",
-    "<script", "</script", "onerror=", "onload=", "document.cookie", "alert(", "eval(", "fetch(", "window.location"
 ]
+BANNED_COMMENT_PATTERNS = (
+    "http://", "https://", ".onion", ".ru", "t.me/", "bit.ly",
+    "<script", "</script", "onerror=", "onload=", "document.cookie", "alert(", "eval(", "fetch(", "window.location"
+)
+BANNED_WORDS_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(word) for word in BANNED_KEYWORDS) + r")\b",
+    re.IGNORECASE,
+)
 MIN_COMMENT_LENGTH = 5
 
 def is_comment_clean(comment):
     lower = comment.lower()
     if len(lower.strip()) < MIN_COMMENT_LENGTH:
         return False, "Comment too short. Add more detail."
-    for banned in BANNED_KEYWORDS:
-        if banned in lower:
-            return False, f"Comment contains restricted content (matched: '{banned}')"
+    if BANNED_WORDS_RE.search(comment) or any(pattern in lower for pattern in BANNED_COMMENT_PATTERNS):
+        return False, "Comment contains restricted content."
     return True, None
 
 from flask_wtf.csrf import validate_csrf  # keep this import

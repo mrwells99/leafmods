@@ -299,9 +299,22 @@ def test_upload_saves_metadata(logged_in_client, db):
     ) == [{"tags": "maps", "dependencies": "base mod"}]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="The comment filter matches banned substrings in ordinary words")
 def test_comment_allows_ordinary_words(logged_in_client):
     response = logged_in_client.post(
-        "/mod/1/comment", data={"comment": "Thanks for the documentation."}, headers=JSON_HEADERS,
+        "/mod/1/comment", data={"comment": "The document has spicy raccoon analysis."}, headers=JSON_HEADERS,
     )
     assert response.status_code == 201
+
+
+@pytest.mark.parametrize("comment", ["This is PORN!", "Visit xhttps://example.test", "Go to x.t.me/channel"])
+def test_comment_rejection_uses_generic_message(logged_in_client, comment):
+    response = logged_in_client.post(
+        "/mod/1/comment", data={"comment": comment}, headers=JSON_HEADERS,
+    )
+    assert response.status_code == 400
+    assert response.get_json() == {"ok": False, "error": "Comment contains restricted content."}
+
+
+@pytest.mark.parametrize("comment", ["test<SCRIPT prompt", "testONERROR=alert", "test.onion/path"])
+def test_comment_filter_blocks_embedded_patterns(app_module, comment):
+    assert app_module.is_comment_clean(comment) == (False, "Comment contains restricted content.")
