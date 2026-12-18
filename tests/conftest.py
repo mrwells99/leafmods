@@ -108,7 +108,7 @@ def db(database):
 @pytest.fixture
 def email_mock(app_module, monkeypatch):
     send_email = Mock(return_value=True)
-    monkeypatch.setattr(app_module, "send_email", send_email)
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "send_email", send_email)
     return send_email
 
 
@@ -117,17 +117,17 @@ def client(app_module, db, email_mock, monkeypatch):
     app = app_module.app
     monkeypatch.setitem(app.config, "TESTING", True)
     monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", False)
-    monkeypatch.setattr(app_module.limiter, "enabled", False)
-    monkeypatch.setattr(app_module, "upload_to_b2", lambda path, name: f"https://files.example.test/{name}")
-    monkeypatch.setattr(app_module, "clam_scan", lambda *args, **kwargs: (True, None))
+    monkeypatch.setattr(importlib.import_module("leafmods.extensions").limiter, "enabled", False)
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "upload_to_b2", lambda path, name: f"https://files.example.test/{name}")
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "clam_scan", lambda *args, **kwargs: (True, None))
     monkeypatch.setattr(
-        app_module, "save_web_images",
+        importlib.import_module("leafmods._legacy"), "save_web_images",
         lambda file, name: (
             f"https://files.example.test/{name}_800.webp",
             f"https://files.example.test/{name}_400.webp",
         ),
     )
-    monkeypatch.setattr(app_module, "verify_recaptcha", lambda: True)
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "verify_recaptcha", lambda: True)
     return app.test_client()
 
 

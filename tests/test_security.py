@@ -1,3 +1,4 @@
+import importlib
 import hashlib
 import os
 import re
@@ -29,7 +30,7 @@ def test_clam_scan_fails_closed(app_module, monkeypatch, result, expected):
     else:
         run.return_value = subprocess.CompletedProcess([], result)
     monkeypatch.setattr(subprocess, "run", run)
-    assert app_module.clam_scan("mod.zip", timeout=7) == expected
+    assert importlib.import_module("leafmods._legacy").clam_scan("mod.zip", timeout=7) == expected
     run.assert_called_once_with(
         ["clamdscan", "--no-summary", "--fdpass", "mod.zip"],
         capture_output=True, text=True, timeout=7,
@@ -40,7 +41,7 @@ def test_clam_scan_missing_binaries(app_module, monkeypatch, caplog):
     run = Mock(side_effect=[FileNotFoundError(), subprocess.CompletedProcess([], 0)])
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.delenv("ALLOW_UNSCANNED_UPLOADS", raising=False)
-    assert app_module.clam_scan("mod.zip", timeout=7) == (True, None)
+    assert importlib.import_module("leafmods._legacy").clam_scan("mod.zip", timeout=7) == (True, None)
     assert run.call_args_list == [
         call(["clamdscan", "--no-summary", "--fdpass", "mod.zip"],
              capture_output=True, text=True, timeout=7),
@@ -49,13 +50,13 @@ def test_clam_scan_missing_binaries(app_module, monkeypatch, caplog):
     ]
 
     run.side_effect = FileNotFoundError()
-    assert app_module.clam_scan("mod.zip") == (False, SCAN_ERROR)
+    assert importlib.import_module("leafmods._legacy").clam_scan("mod.zip") == (False, SCAN_ERROR)
     monkeypatch.setenv("ALLOW_UNSCANNED_UPLOADS", "1")
-    assert app_module.clam_scan("mod.zip") == (True, "scan skipped")
+    assert importlib.import_module("leafmods._legacy").clam_scan("mod.zip") == (True, "scan skipped")
     assert "Skipping malware scan" in caplog.text
 
-    monkeypatch.setattr(app_module, "env", "production")
-    assert app_module.clam_scan("mod.zip") == (False, SCAN_ERROR)
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "env", "production")
+    assert importlib.import_module("leafmods._legacy").clam_scan("mod.zip") == (False, SCAN_ERROR)
 
 
 @pytest.mark.parametrize("problem", ["extension", "invalid", "corrupt", "disallowed", "scan", "duplicate", None])
@@ -80,10 +81,10 @@ def test_edit_zip_validation(logged_in_client, app_module, monkeypatch, db, prob
                 cursor.execute("UPDATE mods SET file_hash=%s WHERE id=2", (digest,))
                 connection.commit()
     if problem == "scan":
-        monkeypatch.setattr(app_module, "clam_scan", lambda *args, **kwargs: (False, SCAN_ERROR))
+        monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "clam_scan", lambda *args, **kwargs: (False, SCAN_ERROR))
 
     storage = Mock(return_value="https://files.example.test/replacement.zip")
-    monkeypatch.setattr(app_module, "upload_to_b2", storage)
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "upload_to_b2", storage)
     response = logged_in_client.post("/edit/1", data={
         "mod_name": "Changed title",
         "mod_file": (archive, "replacement.txt" if problem == "extension" else "replacement.zip"),
@@ -119,7 +120,7 @@ def test_edit_zip_validation(logged_in_client, app_module, monkeypatch, db, prob
     ("https://www.patreon.com/name", True),
 ])
 def test_support_link_requires_https_and_allowed_host(app_module, url, valid):
-    assert app_module.is_valid_support_link(url) is valid
+    assert importlib.import_module("leafmods._legacy").is_valid_support_link(url) is valid
 
 
 @pytest.mark.parametrize(("target", "expected"), [
@@ -143,7 +144,7 @@ def test_google_login_rejects_unverified_email(client, app_module, monkeypatch, 
     google.get.return_value = Mock(ok=True, **{
         "json.return_value": {"email": email, "verified_email": False},
     })
-    monkeypatch.setattr(app_module, "google", google)
+    monkeypatch.setattr(importlib.import_module("leafmods._legacy"), "google", google)
     before = db("SELECT id, email, email_verified FROM users ORDER BY id")
     response = client.get("/google_login")
     assert response.status_code == 302

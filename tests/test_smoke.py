@@ -1,3 +1,4 @@
+import importlib
 import json
 import re
 from io import BytesIO
@@ -327,4 +328,4 @@ def test_comment_rejection_uses_generic_message(logged_in_client, comment):
 
 @pytest.mark.parametrize("comment", ["test<SCRIPT prompt", "testONERROR=alert", "test.onion/path"])
 def test_comment_filter_blocks_embedded_patterns(app_module, comment):
-    assert app_module.is_comment_clean(comment) == (False, "Comment contains restricted content.")
+    assert importlib.import_module("leafmods._legacy").is_comment_clean(comment) == (False, "Comment contains restricted content.")
