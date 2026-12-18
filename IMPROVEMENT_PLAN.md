@@ -39,6 +39,7 @@ Order of work:
 | B4 | `register()` sets the **global** logger to DEBUG on every request. | L850 |
 | B5 | Upload reads `tags` and `dependencies` but never saves them (Edit does). | L1318–1319, L1406 |
 | B6 | Deleting a mod leaves its B2 files, gallery images, comments and votes behind, unless the database cascades. The schema isn't in the repo, so this can't be checked yet. | L1879–1886 |
+| B8 | **The analytics dashboard and the tracker disagree on column names.** `admin/analytics_bp.py` queries `event_type` and `referrer`; `track()` writes `type` and `ref_host`. The reconstructed `schema.sql` papers over this with generated columns; Phase 1 should make the code consistent and drop them. | `admin/analytics_bp.py` L45–56, `utilities/analytics.py` |
 | B7 | `upload_to_b2` reads up to 200 MB into memory and re-authorizes with B2 on every call. The file hash `open()`s without closing. | L597–615, L1355 |
 
 ## Hygiene
