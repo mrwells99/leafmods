@@ -833,6 +833,8 @@ def login():
     from db import get_db_connection
 
     next_page = request.form.get("next") or request.args.get("next") or url_for("home")
+    if not next_page.startswith("/") or next_page.startswith(("//", "/\\")) or re.search(r"[\x00-\x1f\x7f]", next_page):
+        next_page = url_for("home")
     error = None
 
     if request.method == "POST":

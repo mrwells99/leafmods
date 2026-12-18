@@ -116,3 +116,18 @@ def test_edit_zip_validation(logged_in_client, app_module, monkeypatch, db, prob
 ])
 def test_support_link_requires_https_and_allowed_host(app_module, url, valid):
     assert app_module.is_valid_support_link(url) is valid
+
+
+@pytest.mark.parametrize(("target", "expected"), [
+    ("https://external.example/path", "/"),
+    ("//external.example/path", "/"),
+    ("/\\external.example/path", "/"),
+    ("/\t/external.example/path", "/"),
+    ("/bookmarks", "/bookmarks"),
+])
+def test_login_redirect_stays_local(client, password, target, expected):
+    response = client.post("/login", data={
+        "email": "tester", "password": password, "next": target,
+    })
+    assert response.status_code == 302
+    assert response.location == expected
