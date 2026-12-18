@@ -2004,9 +2004,9 @@ def search():
         
         return jsonify({'games': games, 'mods': mods})
         
-    except Exception as e:
-        print("Error in /search route:", e)
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        app.logger.exception("Search failed")
+        return jsonify({"error": "Search failed"}), 500
 
 @app.route("/privacy-policy")
 def privacy_policy():

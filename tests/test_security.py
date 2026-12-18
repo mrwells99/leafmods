@@ -201,3 +201,13 @@ def test_login_accepts_csrf_token_from_form(client, app_module, monkeypatch, pas
     assert response.status_code == 302
     with client.session_transaction() as session:
         assert session["_user_id"] == "1"
+
+
+def test_search_hides_internal_errors(client, monkeypatch, caplog):
+    import db
+
+    monkeypatch.setattr(db, "get_db_connection", Mock(side_effect=RuntimeError("internal database detail")))
+    response = client.get("/search?q=mod")
+    assert response.status_code == 500
+    assert response.get_json() == {"error": "Search failed"}
+    assert "internal database detail" in caplog.text
