@@ -1396,9 +1396,9 @@ def upload():
             return jsonify({"ok": False, "error": "Game not found!"}), 400
 
         game_slug = slugify(game["name"])
-        mod_slug = slugify(mod_name)
+        storage_prefix = f"{game_slug}/{slugify(mod_name)}-{secrets.token_hex(6)}"
 
-        remote_zip = f"{game_slug}/{mod_slug}.zip"
+        remote_zip = f"{storage_prefix}.zip"
         file_url = upload_to_b2(tmp_path, remote_zip)
         os.close(tmp_fd); os.remove(tmp_path)
         if not file_url:
@@ -1407,7 +1407,7 @@ def upload():
 
         thumbnail_url = None
         if thumbnail_file and thumbnail_file.filename:
-            thumb_base = f"{game_slug}/{mod_slug}_thumb"
+            thumb_base = f"{storage_prefix}_thumb"
             t800, t400 = save_web_images(thumbnail_file, thumb_base)
             thumbnail_url = t800 or t400
 
@@ -1427,7 +1427,7 @@ def upload():
             gallery_img.seek(0, 2); size = gallery_img.tell(); gallery_img.seek(0)
             if size > 10 * 1024 * 1024:
                 continue
-            gallery_base = f"{game_slug}/{mod_slug}_gallery_{i}"
+            gallery_base = f"{storage_prefix}_gallery_{i}"
             g800, g400 = save_web_images(gallery_img, gallery_base)
             url = g800 or g400
             if url:
@@ -1662,7 +1662,7 @@ def edit_mod(mod_id):
     }
 
     game_slug = slugify(mod["game_name"])
-    mod_slug = slugify(title or mod["title"])
+    storage_prefix = f'{game_slug}/{slugify(title or mod["title"])}-{secrets.token_hex(6)}'
 
     # optional new zip
     if mod_file and mod_file.filename:
@@ -1674,7 +1674,7 @@ def edit_mod(mod_id):
                 if cursor.fetchone():
                     error = "This file has already been uploaded for another mod."
             if not error:
-                new_url = upload_to_b2(tmp_z.name, f"{game_slug}/{mod_slug}.zip")
+                new_url = upload_to_b2(tmp_z.name, f"{storage_prefix}.zip")
                 if not new_url:
                     error = "Failed to upload to storage."
             if error:
@@ -1687,7 +1687,7 @@ def edit_mod(mod_id):
 
     # optional new thumbnail
     if thumbnail and thumbnail.filename:
-        base = f"{game_slug}/{mod_slug}_thumb"
+        base = f"{storage_prefix}_thumb"
         t800, t400 = save_web_images(thumbnail, base)
         if t800 or t400:
             update_fields["thumbnail_url"] = t800 or t400

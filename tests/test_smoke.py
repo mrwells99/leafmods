@@ -1,4 +1,5 @@
 import json
+import re
 from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
@@ -120,10 +121,10 @@ def test_register_saves_pending_signup_and_sends_email(client, db, email_mock):
     assert email_mock.call_args.args[0] == email
 
 
-def upload_zip(client, **fields):
+def upload_zip(client, *, content="LeafMods test mod", **fields):
     archive = BytesIO()
     with ZipFile(archive, "w") as zip_file:
-        zip_file.writestr("readme.txt", "LeafMods test mod")
+        zip_file.writestr("readme.txt", content)
     archive.seek(0)
     return client.post("/upload", data={
         "mod_name": "Fresh Mod",
@@ -143,16 +144,32 @@ def test_upload_inserts_mod(logged_in_client, db):
     assert payload["ok"] is True
     mod_id = payload["mod_id"]
     assert payload["redirect_url"] == f"/mod/{mod_id}"
-    assert db(
+    row, = db(
         "SELECT title, file_url, uploader_id, game_id, scan_status FROM mods WHERE id = %s",
         (mod_id,),
-    ) == [{
+    )
+    assert re.fullmatch(
+        r"https://files\.example\.test/example-game/fresh-mod-[0-9a-f]{12}\.zip", row.pop("file_url"),
+    )
+    assert row == {
         "title": "Fresh Mod",
-        "file_url": "https://files.example.test/example-game/fresh-mod.zip",
         "uploader_id": 1,
         "game_id": 1,
         "scan_status": "safe",
-    }]
+    }
+
+
+def test_upload_storage_keys_are_distinct(logged_in_client, app_module, db, password):
+    first = upload_zip(logged_in_client, mod_name="Same Mod")
+    other_client = app_module.app.test_client()
+    assert other_client.post("/login", data={"email": "testadmin", "password": password}).status_code == 302
+    second = upload_zip(other_client, mod_name="same mod!", content="Another archive")
+    assert first.status_code == second.status_code == 201
+    rows = db("SELECT uploader_id, file_url FROM mods WHERE id IN (%s, %s)", (
+        first.get_json()["mod_id"], second.get_json()["mod_id"],
+    ))
+    assert {row["uploader_id"] for row in rows} == {1, 2}
+    assert len({row["file_url"] for row in rows}) == 2
 
 
 def test_post_comment(logged_in_client, db):
