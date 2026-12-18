@@ -1,0 +1,11 @@
+
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto">
+      <h2>Verify your email</h2>
+      <p>Hi {{ username|safe }}, click the button below to verify your address for {{ site_name|safe }}.</p>
+      <p><a href="{{ link|safe }}" style="background:#10b981;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Verify email</a></p>
+      <p>If the button doesn’t work, paste this URL into your browser:</p>
+      <code>{{ link|safe }}</code>
+      <p>This link expires in 24 hours.</p>
+      <hr><small>Replies go to Admin@leafmods.com</small>
+    </div>
+{{ "    " }}

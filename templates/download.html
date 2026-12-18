@@ -11,21 +11,21 @@
 <header>
     <div class="container header-container">
         <div class="logo">
-            <a href="{{ url_for('home') }}">
+            <a href="{{ url_for('mods.home') }}">
                 <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
             </a>
         </div>
         <nav>
           <ul>
-            <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
-            <li><a href="{{ url_for('upload') }}">Upload</a></li>
+            <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
+            <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
             {% if current_user.is_authenticated %}
-            <li><a href="{{ url_for('account') }}">Account</a></li>
+            <li><a href="{{ url_for('account.account') }}">Account</a></li>
             {% else %}
-            <li><a href="{{ url_for('login') }}">Login</a></li>
+            <li><a href="{{ url_for('auth.login') }}">Login</a></li>
             {% endif %}
             {% if current_user.is_admin %}
-                <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+                <li><a href="{{ url_for('admin.admin_panel') }}">Admin</a></li>
             {% endif %}
           </ul>
         </nav>
@@ -36,7 +36,7 @@
     <h1 class="download-title">{{ mod.title }}</h1>
     <p class="countdown-text">Download starts in <span id="timer">5</span> seconds...</p>
 
-    <a id="manualLink" href="{{ url_for('download_mod', mod_id=mod.id) }}" class="glow-btn">Click here if it doesn't start</a>
+    <a id="manualLink" href="{{ url_for('mods.download_mod', mod_id=mod.id) }}" class="glow-btn">Click here if it doesn't start</a>
   </div>
 
   <script>

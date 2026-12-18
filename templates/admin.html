@@ -13,28 +13,28 @@
   <header>
     <div class="container header-container">
       <div class="logo">
-        <a href="{{ url_for('home') }}">
+        <a href="{{ url_for('mods.home') }}">
           <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}?v=3">
         </a>
       </div>
       <nav>
         <ul>
           {% if current_user.is_authenticated %}
-          <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+          <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
           {% endif %}
-          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
           {% if current_user.is_authenticated %}
-          <li><a href="{{ url_for('account') }}">Account</a></li>
+          <li><a href="{{ url_for('account.account') }}">Account</a></li>
           {% else %}
-          <li><a href="{{ url_for('login') }}">Login</a></li>
+          <li><a href="{{ url_for('auth.login') }}">Login</a></li>
           {% endif %}
         </ul>
       </nav>
     </div>
   </header>
   <nav class="admin-subnav">
-    <a href="{{ url_for('admin_panel') }}"
-      class="{% if request.path == url_for('admin_panel') %}active{% endif %}">Admin</a>
+    <a href="{{ url_for('admin.admin_panel') }}"
+      class="{% if request.path == url_for('admin.admin_panel') %}active{% endif %}">Admin</a>
     <a href="{{ url_for('analytics_bp.admin_analytics_page') }}"
       class="{% if request.path.startswith('/admin/analytics') %}active{% endif %}">Analytics</a>
   </nav>
@@ -53,12 +53,12 @@
         <tr><th>Title</th><th>Uploader</th><th>Downloads</th><th>Created</th><th>Action</th></tr>
         {% for mod in mods %}
         <tr>
-          <td><a href="{{ url_for('mod_page', mod_id=mod.id) }}" class="comment-user-link">{{ mod.title }}</a></td>
-          <td><a href="{{ url_for('user_profile', username=mod.uploader_name) }}" class="comment-user-link">{{ mod.uploader_name }}</a></td>
+          <td><a href="{{ url_for('mods.mod_page', mod_id=mod.id) }}" class="comment-user-link">{{ mod.title }}</a></td>
+          <td><a href="{{ url_for('account.user_profile', username=mod.uploader_name) }}" class="comment-user-link">{{ mod.uploader_name }}</a></td>
           <td>{{ mod.downloads }}</td>
           <td>{{ mod.created_at }}</td>
           <td>
-            <form method="POST" action="{{ url_for('delete_mod', mod_id=mod.id) }}" onsubmit="return confirm('Delete this mod?');">
+            <form method="POST" action="{{ url_for('admin.delete_mod', mod_id=mod.id) }}" onsubmit="return confirm('Delete this mod?');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="delete-btn">Delete</button>
             </form>
@@ -78,7 +78,7 @@
           <td>{{ user.email }}</td>
           <td>{{ user.is_admin }}</td>
           <td>
-            <form method="POST" action="{{ url_for('ban_user', user_id=user.id) }}" onsubmit="return confirm('Ban this user?');">
+            <form method="POST" action="{{ url_for('admin.ban_user', user_id=user.id) }}" onsubmit="return confirm('Ban this user?');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="delete-btn">Ban</button>
             </form>
@@ -95,13 +95,13 @@
       <tr><th>User</th><th>Comment</th><th>Mod</th><th>Likes</th><th>Time</th><th>Action</th></tr>
       {% for c in comments %}
       <tr>
-        <td><a href="{{ url_for('user_profile', username=c.username) }}" class="comment-user-link">{{ c.username }}</a></td>
+        <td><a href="{{ url_for('account.user_profile', username=c.username) }}" class="comment-user-link">{{ c.username }}</a></td>
         <td>{{ c.comment }}</td>
-        <td><a href="{{ url_for('mod_page', mod_id=c.mod_id) }}" class="comment-user-link">{{ c.mod_title }}</a></td>
+        <td><a href="{{ url_for('mods.mod_page', mod_id=c.mod_id) }}" class="comment-user-link">{{ c.mod_title }}</a></td>
         <td>{{ c.likes }}</td>
         <td>{{ c.created_at }}</td>
         <td>
-        <form method="POST" action="{{ url_for('delete_comment', comment_id=c.id) }}" onsubmit="return confirm('Delete this comment?');">
+        <form method="POST" action="{{ url_for('admin.delete_comment', comment_id=c.id) }}" onsubmit="return confirm('Delete this comment?');">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="delete-btn">Delete</button>
         </form>

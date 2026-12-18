@@ -55,9 +55,6 @@ A production-grade file hosting and community platform built with Flask. Origina
 - Download counter with bot/scraper filtering
 - 5-second countdown download page
 
-### AutoFastDL
-A built-in sub-application that automates FastDL mirror generation for game servers. Users input a Steam Workshop collection ID, and the tool handles downloading assets via SteamCMD and uploading them to Backblaze B2 for CDN delivery.
-
 ### Analytics
 - Custom analytics pipeline tracking mod views, dwell time, downloads, and referrers
 - Privacy-preserving — user identifiers are HMAC-SHA256 hashed with a server-side salt, never stored in plaintext
@@ -80,7 +77,6 @@ Flask App (Gunicorn)
 ├── db.py                # Database connection helper
 ├── admin/
 │   └── analytics_bp.py  # Admin analytics Blueprint
-├── autofastdl/          # FastDL automation Blueprint
 ├── routes/
 │   └── analytics_beacon.py
 ├── utilities/

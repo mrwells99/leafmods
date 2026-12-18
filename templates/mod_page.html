@@ -11,30 +11,30 @@
   <header>
     <div class="container header-container">
       <div class="logo">
-        <a href="{{ url_for('home') }}">
+        <a href="{{ url_for('mods.home') }}">
           <img src="{{ url_for('static', filename='img/kushmods-logo.png') }}">
         </a>
       </div>
       <nav>
         <ul>
           {% if current_user.is_authenticated %}
-          <li><a href="{{ url_for('bookmarks') }}">Bookmarks</a></li>
+          <li><a href="{{ url_for('account.bookmarks') }}">Bookmarks</a></li>
           {% endif %}
-          <li><a href="{{ url_for('upload') }}">Upload</a></li>
+          <li><a href="{{ url_for('mods.upload') }}">Upload</a></li>
           {% if current_user.is_authenticated %}
-          <li><a href="{{ url_for('account') }}">Account</a></li>
+          <li><a href="{{ url_for('account.account') }}">Account</a></li>
           {% else %}
-          <li><a href="{{ url_for('login') }}">Login</a></li>
+          <li><a href="{{ url_for('auth.login') }}">Login</a></li>
           {% endif %}
           {% if current_user.is_admin %}
-              <li><a href="{{ url_for('admin_panel') }}">Admin</a></li>
+              <li><a href="{{ url_for('admin.admin_panel') }}">Admin</a></li>
           {% endif %}
         </ul>
       </nav>
     </div>
   </header>
     {% if current_user.is_authenticated %}
-      <form method="POST" action="{{ url_for('toggle_mod_bookmark', mod_id=mod.id) }}" class="floating-bookmark-form">
+      <form method="POST" action="{{ url_for('social.toggle_mod_bookmark', mod_id=mod.id) }}" class="floating-bookmark-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if mod_bookmarked %}
           <button type="submit" class="floating-bookmark-btn bookmarked" title="Remove from bookmarks">🔖</button>
@@ -66,7 +66,7 @@
     <div class="mod-info">
       <h1>{{ mod.title }}</h1>
       <p><strong>Author:</strong>
-        <a href="{{ url_for('user_profile', username=mod.uploader_username) }}" class="comment-user-link">
+        <a href="{{ url_for('account.user_profile', username=mod.uploader_username) }}" class="comment-user-link">
           {{ mod.uploader_username }}
         </a>
       </p>
@@ -74,7 +74,7 @@
       <p><strong>Downloads:</strong> {{ mod.downloads }}</p>
       <div class="like-row">
         <span>Likes: {{ mod.upvotes or 0 }}</span>
-        <form method="POST" action="{{ url_for('toggle_mod_like', mod_id=mod.id) }}" class="like-inline-form">
+        <form method="POST" action="{{ url_for('social.toggle_mod_like', mod_id=mod.id) }}" class="like-inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if user_liked_mod %}
             <button type="submit" class="like-inline-btn liked" title="You liked this mod">👍</button>
@@ -108,7 +108,7 @@
         {% endif %}
       </div>
       <p><strong>Description:</strong> {{ mod.description }}</p>
-      <a href="{{ url_for('download_page', game_id=game['id'], mod_id=mod['id']) }}">
+      <a href="{{ url_for('mods.download_page', game_id=game['id'], mod_id=mod['id']) }}">
         <button class="download-btn">Download</button>
       </a>
     </div>
@@ -121,7 +121,7 @@
       <div class="comment">
         <div class="comment-header">
           <strong>
-            <a href="{{ url_for('user_profile', username=c.username) }}" class="comment-user-link">
+            <a href="{{ url_for('account.user_profile', username=c.username) }}" class="comment-user-link">
               {{ c.username }}
             </a>
           </strong>
@@ -129,7 +129,7 @@
         </div>
         <!-- Use |safe to render <br> tags, since we sanitized the content server-side -->
         <div class="comment-body">{{ c.comment|safe }}</div>
-        <form method="POST" action="{{ url_for('toggle_comment_like', comment_id=c.id) }}" class="like-form">
+        <form method="POST" action="{{ url_for('social.toggle_comment_like', comment_id=c.id) }}" class="like-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if c.id in liked_comments %}
             <button type="submit" class="like-btn liked" title="You liked this">👍 {{ c.likes }}</button>
@@ -144,7 +144,7 @@
   </div>
 
   {% if current_user.is_authenticated %}
-  <form method="POST" action="{{ url_for('post_comment', mod_id=mod.id) }}" class="comment-form">
+  <form method="POST" action="{{ url_for('social.post_comment', mod_id=mod.id) }}" class="comment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <textarea 
       name="comment" 
@@ -154,7 +154,7 @@
     <button type="submit" class="comment-btn">Post Comment</button>
   </form>
   {% else %}
-  <p class="login-prompt"><a href="{{ url_for('login', next=request.path) }}">Log in</a> to post a comment.</p>
+  <p class="login-prompt"><a href="{{ url_for('auth.login', next=request.path) }}">Log in</a> to post a comment.</p>
   {% endif %}
 </div>
 
